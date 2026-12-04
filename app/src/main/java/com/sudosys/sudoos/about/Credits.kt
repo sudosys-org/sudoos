@@ -112,5 +112,21 @@ object Credits {
             licenseFiles = listOf("GPL-2.0.txt"),
             url = "https://tigervnc.org",
         ),
+        Credit(
+            name = "noVNC",
+            usedFor = "Shows the desktop in a web browser for Wi-Fi display (optional), installed from the Ubuntu archive.",
+            copyright = "Copyright © The noVNC authors.",
+            license = "Mozilla Public License 2.0",
+            licenseFiles = listOf("MPL-2.0.txt"),
+            url = "https://novnc.com",
+        ),
+        Credit(
+            name = "websockify",
+            usedFor = "Connects web browsers to the VNC server for Wi-Fi display (optional), installed from the Ubuntu archive.",
+            copyright = "Copyright © The noVNC authors.",
+            license = "GNU Lesser General Public License v3.0",
+            licenseFiles = listOf("LGPL-3.0.txt", "GPL-3.0.txt"),
+            url = "https://github.com/novnc/websockify",
+        ),
     )
 }

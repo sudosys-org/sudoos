@@ -16,7 +16,7 @@ sealed interface UbuntuState {
     data object Checking : UbuntuState
     data object NotInstalled : UbuntuState
     data class Installing(val label: String, val fraction: Float?) : UbuntuState
-    data class Installed(val desktopInstalled: Boolean) : UbuntuState
+    data class Installed(val desktopInstalled: Boolean, val webAccessInstalled: Boolean = false) : UbuntuState
     data class Failed(val message: String) : UbuntuState
 }
 
@@ -35,7 +35,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (env.isInstalled) {
                     // Refresh helper scripts / config in case the app was updated
                     runCatching { RootfsInstaller.configure(getApplication(), env) }
-                    UbuntuState.Installed(env.isDesktopInstalled)
+                    UbuntuState.Installed(env.isDesktopInstalled, env.isWebAccessInstalled)
                 } else {
                     UbuntuState.NotInstalled
                 }
@@ -58,7 +58,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         RootfsInstaller.Progress.Configuring -> UbuntuState.Installing("Configuring…", null)
                     }
                 }
-                _state.value = UbuntuState.Installed(env.isDesktopInstalled)
+                _state.value = UbuntuState.Installed(env.isDesktopInstalled, env.isWebAccessInstalled)
             } catch (e: Exception) {
                 _state.value = UbuntuState.Failed(e.message ?: e.javaClass.simpleName)
             }

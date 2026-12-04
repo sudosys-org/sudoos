@@ -88,6 +88,44 @@ Play Console.
     Fit, Stop
 - Text you copy in Ubuntu goes to the Android clipboard automatically.
 
+### Keyboard, mouse and monitor
+
+- **Keyboard** (USB-OTG or Bluetooth): every key goes to Linux, including Ctrl/Alt/Super, F1 to F12,
+  the numpad and the arrows. The terminal hides its extra-keys row while a keyboard is connected.
+  Terminal shortcuts:
+  - Ctrl+Shift+C / V: copy / paste
+  - Ctrl+Shift+T / W: new / close tab
+  - Ctrl+Tab and Ctrl+PageUp/PageDown: switch tabs
+  - Ctrl+Shift++ / −: font size
+- **Mouse:** hovering moves the Linux pointer, the right button right-clicks, the middle button
+  middle-clicks, and the wheel scrolls. Tap **MOUSE** to capture it for relative movement (good for
+  games). Ctrl+Alt releases it. In the terminal, a right click pastes.
+- **Monitor** (USB-C to HDMI on phones with video out, or Android/Samsung DeX desktop mode): the
+  desktop opens full-screen on the monitor at its own resolution, and the phone becomes a touchpad.
+  - one finger: move
+  - tap / two-finger tap / three-finger tap: left / right / middle click
+  - two-finger drag: scroll
+  - long press, then move: drag
+  - buttons at the bottom: L / M / R
+  
+  Tap **PHONE** / **MONITOR** in the toolbar to switch screens. In desktop mode (DeX), the terminal
+  and the desktop each get their own resizable window, and the desktop resizes to fit the window.
+  Choose **Desktop scale** (Auto, 100% to 200%) on the home screen. Auto picks 125% for 1440p and
+  150% for 4K.
+- **TV mirroring (16:9):** phones without video output (like the Galaxy A14) can still mirror
+  their screen to a TV with Smart View, a Miracast dongle (₹800–1,500) or a USB "mirror" cable. Turn
+  on **TV mirroring (16:9)** on the home screen, or tap **TV 16:9** on the desktop toolbar. The
+  desktop then stays at 1920×1080 and is letterboxed on the phone, so the TV shows a full desktop.
+  On Samsung, also set Smart View → *Phone aspect ratio* → *Full screen on connected device*. If
+  the phone exposes the Miracast TV as a real second display, monitor mode starts on its own.
+- **Wi-Fi display** (sideload build): turn it on from the home screen to see the desktop on a PC,
+  laptop, TV or tablet on the same Wi-Fi. Use a VNC viewer (TigerVNC, RealVNC) at `PHONE_IP:5901`
+  with the password shown. Or tap **Install browser access** to open
+  `http://PHONE_IP:6080/vnc.html` in any browser. Use this when the phone has no video output (for
+  example the Samsung Galaxy A14 and most budget phones). It also works over the phone's hotspot.
+  Only use it on networks you trust: VNC passwords are at most 8 characters and the stream is not
+  encrypted.
+
 ## Known limitations (proot)
 
 - No systemd and no services started at boot. Start daemons by hand.

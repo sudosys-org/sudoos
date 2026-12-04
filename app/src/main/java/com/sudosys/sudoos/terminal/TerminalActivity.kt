@@ -4,11 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -39,6 +41,7 @@ class TerminalActivity : ComponentActivity() {
 
     private lateinit var terminalView: TerminalView
     private lateinit var tabs: LinearLayout
+    private lateinit var extraKeys: View
     private val binding = ServiceBinding(this) { onServiceReady(it) }
     private val service: LinuxService? get() = binding.service
 
@@ -59,6 +62,74 @@ class TerminalActivity : ComponentActivity() {
         service?.uiClient = null
         binding.unbind()
         super.onDestroy()
+    }
+
+    /** A physical keyboard is connected: the on-screen extra keys are not needed. */
+    private fun updateExtraKeys(config: Configuration) {
+        val hardKeyboard = config.keyboard != Configuration.KEYBOARD_NOKEYS &&
+            config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        extraKeys.visibility = if (hardKeyboard) View.GONE else View.VISIBLE
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateExtraKeys(newConfig)
+    }
+
+    /** Android turns a mouse right click into BACK; in the terminal it pastes instead. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK &&
+            event.source and InputDevice.SOURCE_MOUSE == InputDevice.SOURCE_MOUSE
+        ) {
+            if (event.action == KeyEvent.ACTION_UP) sessionClient.onPasteTextFromClipboard(terminalView.currentSession)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** Keyboard shortcuts for physical keyboards. Returns true if handled. */
+    private fun handleShortcut(keyCode: Int, e: KeyEvent): Boolean {
+        val s = service ?: return false
+        val current = terminalView.currentSession
+        if (e.isCtrlPressed && e.isShiftPressed) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_C -> { copySelection(); return true }
+                KeyEvent.KEYCODE_V -> { sessionClient.onPasteTextFromClipboard(current); return true }
+                KeyEvent.KEYCODE_T -> { show(s.createSession()); return true }
+                KeyEvent.KEYCODE_W -> {
+                    current?.let { s.removeSession(it); afterSessionRemoved() }
+                    return true
+                }
+                KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_NUMPAD_ADD -> { changeFont(+1); return true }
+                KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> { changeFont(-1); return true }
+            }
+        }
+        if (e.isCtrlPressed && (keyCode == KeyEvent.KEYCODE_PAGE_DOWN || keyCode == KeyEvent.KEYCODE_PAGE_UP ||
+                keyCode == KeyEvent.KEYCODE_TAB)
+        ) {
+            val list = s.sessions
+            if (list.size < 2 || current == null) return true
+            val forward = keyCode == KeyEvent.KEYCODE_PAGE_DOWN || (keyCode == KeyEvent.KEYCODE_TAB && !e.isShiftPressed)
+            val i = list.indexOf(current)
+            show(list[(i + if (forward) 1 else list.size - 1) % list.size])
+            return true
+        }
+        return false
+    }
+
+    /** Copies the current text selection (terminal-view keeps its selection API package-private). */
+    private fun copySelection() {
+        if (!terminalView.isSelectingText) return
+        runCatching {
+            val m = TerminalView::class.java.getDeclaredMethod("getTextSelectionCursorController")
+            m.isAccessible = true
+            val controller = m.invoke(terminalView) as com.termux.view.textselection.TextSelectionCursorController
+            val sel = IntArray(4)
+            controller.getSelectors(sel) // y1, y2, x1, x2
+            val text = terminalView.mEmulator.getSelectedText(sel[2], sel[0], sel[3], sel[1])
+            sessionClient.onCopyTextToClipboard(terminalView.currentSession!!, text)
+            terminalView.stopTextSelectionMode()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -122,7 +193,9 @@ class TerminalActivity : ComponentActivity() {
             keepScreenOn = true
         }
         root.addView(terminalView, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        root.addView(buildExtraKeys(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        extraKeys = buildExtraKeys()
+        root.addView(extraKeys, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        updateExtraKeys(resources.configuration)
         return root
     }
 
@@ -292,6 +365,7 @@ class TerminalActivity : ComponentActivity() {
         override fun isTerminalViewSelected() = true
         override fun copyModeChanged(copyMode: Boolean) = Unit
         override fun onKeyDown(keyCode: Int, e: KeyEvent?, session: TerminalSession?): Boolean {
+            if (e != null && handleShortcut(keyCode, e)) return true
             consumeSticky()
             return false
         }

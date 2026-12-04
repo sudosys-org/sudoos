@@ -1,0 +1,10 @@
+#!/bin/bash
+# Installs noVNC so the desktop can be opened in a web browser over Wi-Fi.
+set -e
+export DEBIAN_FRONTEND=noninteractive
+printf '\n\033[1;38;2;233;110;0m==> Installing browser access (noVNC)\033[0m\n'
+apt-get update
+apt-get install -y --no-install-recommends novnc python3-websockify
+touch /etc/sudoos-web-installed
+printf '\n\033[1;38;2;233;110;0m==> Browser access installed!\033[0m\n'
+echo "Go back to SudoOS, turn on Wi-Fi display, and start the desktop."
