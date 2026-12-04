@@ -1,0 +1,12 @@
+<resources>
+    <style name="Theme.SudoOS" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF121214</item>
+        <item name="android:colorAccent">@color/brand_orange</item>
+        <item name="android:statusBarColor">#FF121214</item>
+        <item name="android:navigationBarColor">#FF121214</item>
+    </style>
+    <style name="Theme.SudoOS.Fullscreen">
+        <item name="android:windowBackground">#FF000000</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>

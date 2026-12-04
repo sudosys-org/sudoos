@@ -1,0 +1,5 @@
+#!/bin/sh
+# You are already root inside SudoOS; this shim lets tutorials that use sudo work.
+while [ $# -gt 0 ]; do case "$1" in -E|-H|-i|-s|-n|-S|--preserve-env*) shift;; -u) shift 2;; --) shift; break;; -*) shift;; *) break;; esac; done
+[ $# -eq 0 ] && exec /bin/bash -l
+exec "$@"

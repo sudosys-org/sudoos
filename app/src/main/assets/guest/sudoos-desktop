@@ -1,0 +1,44 @@
+#!/bin/bash
+# Starts Xvnc (display :1, port 5901, localhost only) and an XFCE session.
+# Started by the SudoOS app; stopped with `sudoos-desktop stop`.
+PIDFILE=/tmp/.sudoos-desktop.pid
+
+stop_all() {
+  [ -f /tmp/.sudoos-xvnc.pid ] && kill "$(cat /tmp/.sudoos-xvnc.pid)" 2>/dev/null
+  pkill -f xfce4-session 2>/dev/null
+  pkill -f dbus-daemon 2>/dev/null
+  rm -f /tmp/.sudoos-xvnc.pid
+}
+
+if [ "$1" = "stop" ]; then
+  [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null
+  stop_all
+  exit 0
+fi
+
+GEOM="${1:-1280x720}"
+echo $$ > "$PIDFILE"
+trap 'stop_all; rm -f "$PIDFILE"; exit 0' TERM INT
+
+export DISPLAY=:1 HOME=/root USER=root SHELL=/bin/bash XDG_RUNTIME_DIR=/tmp/runtime-root
+mkdir -p "$XDG_RUNTIME_DIR" /tmp/.X11-unix && chmod 700 "$XDG_RUNTIME_DIR" && chmod 1777 /tmp/.X11-unix
+rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
+# Pre-create the ICE authority file (and drop stale locks) so XFCE components can join the session
+export ICEAUTHORITY="$XDG_RUNTIME_DIR/ICEauthority"
+rm -f "$ICEAUTHORITY-c" "$ICEAUTHORITY-l" /tmp/.xfsm-ICE-*
+touch "$ICEAUTHORITY" && chmod 600 "$ICEAUTHORITY"
+
+Xvnc :1 -geometry "$GEOM" -depth 24 -rfbport 5901 -localhost -SecurityTypes None \
+     -AlwaysShared -ac &
+XVNC=$!
+echo $XVNC > /tmp/.sudoos-xvnc.pid
+
+for _ in $(seq 1 100); do [ -e /tmp/.X11-unix/X1 ] && break; sleep 0.1; done
+
+# Keep XFCE's compositor off (no GPU in proot) and start the session
+xfconf-query -c xfwm4 -p /general/use_compositing -s false >/dev/null 2>&1 || true
+dbus-launch --exit-with-session startxfce4 &
+
+wait $XVNC
+stop_all
+rm -f "$PIDFILE"
