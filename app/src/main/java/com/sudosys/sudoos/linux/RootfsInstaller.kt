@@ -256,6 +256,7 @@ class RootfsInstaller(private val context: Context) {
             fun asset(name: String) = assets.open("guest/$name").bufferedReader().use { it.readText() }
             write("usr/local/bin/sudoos-install-desktop", asset("sudoos-install-desktop"), 0x1ED)
             write("usr/local/bin/sudoos-desktop", asset("sudoos-desktop"), 0x1ED)
+            write("usr/local/bin/sudoos-install-webaccess", asset("sudoos-install-webaccess"), 0x1ED)
             write("usr/local/bin/sudo", asset("sudo"), 0x1ED)
             write("etc/profile.d/sudoos.sh", asset("profile.sh"))
 

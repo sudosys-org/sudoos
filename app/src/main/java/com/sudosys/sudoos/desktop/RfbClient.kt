@@ -14,11 +14,12 @@ import java.util.concurrent.Executors
 /**
  * Minimal RFB (VNC) 3.3/3.7/3.8 client for the local Xvnc server.
  *
- * Only what a loopback connection needs: security "None", 32bpp true colour, Raw + CopyRect
- * encodings and the DesktopSize pseudo-encoding. The framebuffer is kept as ARGB ints in
- * [pixels]; [Listener.onFramebufferUpdated] is called from the network thread.
+ * Supports security "None" and "VNC Authentication" (used when Wi-Fi display is on),
+ * 32bpp true colour, Raw + CopyRect encodings, and the DesktopSize / ExtendedDesktopSize
+ * pseudo-encodings so the desktop resolution can follow the screen ([setDesktopSize]).
+ * The framebuffer is kept as ARGB ints in [pixels]; listener calls come from the network thread.
  */
-class RfbClient(private val listener: Listener) {
+class RfbClient(private val listener: Listener, private val password: String? = null) {
 
     interface Listener {
         fun onConnected(width: Int, height: Int, name: String)
@@ -37,6 +38,11 @@ class RfbClient(private val listener: Listener) {
     private lateinit var input: DataInputStream
     private lateinit var output: DataOutputStream
     @Volatile private var running = false
+
+    /** True once the server has confirmed it can resize on request (ExtendedDesktopSize). */
+    @Volatile var canResize = false; private set
+    private var screenId = 0
+    private var screenFlags = 0
 
     /** Connects and runs the receive loop on a new thread. */
     fun start(host: String, port: Int) {
@@ -88,19 +94,29 @@ class RfbClient(private val listener: Listener) {
             when (val type = input.readInt()) {
                 0 -> throw IOException("Server refused connection: ${readString()}")
                 1 -> Unit
+                2 -> {
+                    if (password == null) throw IOException("VNC server requires a password")
+                    vncAuth()
+                    if (input.readInt() != 0) throw IOException("Authentication failed")
+                }
                 else -> throw IOException("Unsupported security type $type")
             }
         } else {
             val n = input.readUnsignedByte()
             if (n == 0) throw IOException("Server refused connection: ${readString()}")
-            val types = ByteArray(n).also { input.readFully(it) }
-            if (types.none { it.toInt() == 1 }) {
-                throw IOException("VNC server requires a password (types=${types.joinToString()})")
+            val types = ByteArray(n).also { input.readFully(it) }.map { it.toInt() }
+            val chosen = when {
+                1 in types -> 1
+                2 in types && password != null -> 2
+                else -> throw IOException("Unsupported VNC security (types=$types)")
             }
-            output.writeByte(1)
+            output.writeByte(chosen)
             output.flush()
-            if (useMinor == 8) {
-                if (input.readInt() != 0) throw IOException("Authentication failed: ${readString()}")
+            if (chosen == 2) vncAuth()
+            if (useMinor == 8 || chosen == 2) {
+                if (input.readInt() != 0) {
+                    throw IOException("Authentication failed" + if (useMinor == 8) ": ${readString()}" else "")
+                }
             }
         }
 
@@ -123,13 +139,20 @@ class RfbClient(private val listener: Listener) {
             output.writeShort(255); output.writeShort(255); output.writeShort(255)
             output.writeByte(16); output.writeByte(8); output.writeByte(0)
             output.write(ByteArray(3))
-            // SetEncodings: CopyRect, Raw, DesktopSize
-            val encodings = intArrayOf(1, 0, -223)
+            // SetEncodings: CopyRect, Raw, ExtendedDesktopSize, DesktopSize
+            val encodings = intArrayOf(1, 0, -308, -223)
             output.writeByte(2); output.writeByte(0); output.writeShort(encodings.size)
             encodings.forEach { output.writeInt(it) }
             output.flush()
         }
         requestUpdate(incremental = false)
+    }
+
+    /** VNC Authentication: DES-encrypt the server's 16-byte challenge with the password. */
+    private fun vncAuth() {
+        val challenge = ByteArray(16).also { input.readFully(it) }
+        output.write(VncDes.encrypt(VncDes.passwordKey(password!!), challenge))
+        output.flush()
     }
 
     private fun readString(): String {
@@ -191,6 +214,21 @@ class RfbClient(private val listener: Listener) {
                     resize(w, h)
                     listener.onResize(w, h)
                 }
+                -308 -> { // ExtendedDesktopSize: x = reason, y = status
+                    val n = input.readUnsignedByte()
+                    input.skipBytes(3)
+                    repeat(n) { i ->
+                        val id = input.readInt()
+                        input.skipBytes(8) // x, y, w, h of this screen
+                        val flags = input.readInt()
+                        if (i == 0) { screenId = id; screenFlags = flags }
+                    }
+                    canResize = true
+                    if (y == 0 && (w != width || h != height) && w > 0 && h > 0) {
+                        resize(w, h)
+                        listener.onResize(w, h)
+                    }
+                }
                 else -> throw IOException("Unsupported encoding $enc")
             }
         }
@@ -243,6 +281,17 @@ class RfbClient(private val listener: Listener) {
 
     fun key(keysym: Int, down: Boolean) = send {
         writeByte(4); writeByte(if (down) 1 else 0); writeShort(0); writeInt(keysym)
+    }
+
+    /** Asks the server to change the desktop resolution (needs [canResize]). */
+    fun setDesktopSize(w: Int, h: Int) {
+        if (!canResize || w <= 0 || h <= 0 || (w == width && h == height)) return
+        send {
+            writeByte(251); writeByte(0)
+            writeShort(w); writeShort(h)
+            writeByte(1); writeByte(0) // one screen
+            writeInt(screenId); writeShort(0); writeShort(0); writeShort(w); writeShort(h); writeInt(screenFlags)
+        }
     }
 
     fun clientCutText(text: String) = send {

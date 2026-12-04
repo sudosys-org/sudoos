@@ -48,6 +48,7 @@ class LinuxEnv(private val context: Context) {
     private val installedMarker get() = File(rootfs, ".sudoos-installed")
     val isInstalled get() = installedMarker.exists()
     val isDesktopInstalled get() = File(rootfs, "etc/sudoos-desktop-installed").exists()
+    val isWebAccessInstalled get() = File(rootfs, "etc/sudoos-web-installed").exists()
 
     fun markInstalled() = installedMarker.writeText(Ubuntu.VERSION)
 

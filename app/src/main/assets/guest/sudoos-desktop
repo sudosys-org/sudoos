@@ -1,22 +1,53 @@
 #!/bin/bash
-# Starts Xvnc (display :1, port 5901, localhost only) and an XFCE session.
-# Started by the SudoOS app; stopped with `sudoos-desktop stop`.
+# Starts Xvnc (display :1) and an XFCE session. Started by the SudoOS app.
+#   sudoos-desktop WIDTHxHEIGHT   start (foreground)
+#   sudoos-desktop stop           stop everything
+#   sudoos-desktop dpi N          change UI scaling live (96 = 100%)
+# Environment from the app:
+#   SUDOOS_LAN=1   listen on the network with a VNC password (Wi-Fi display), else localhost only
+#   SUDOOS_WEB=1   also serve noVNC to web browsers (if installed)
+#   SUDOOS_DPI     initial DPI
 PIDFILE=/tmp/.sudoos-desktop.pid
+DBUS_ENV=/tmp/.sudoos-dbus.env
+VNC_PORT="${SUDOOS_VNC_PORT:-5901}"
+WEB_PORT="${SUDOOS_WEB_PORT:-6080}"
 
 stop_all() {
+  [ -f /tmp/.sudoos-websockify.pid ] && kill "$(cat /tmp/.sudoos-websockify.pid)" 2>/dev/null
   [ -f /tmp/.sudoos-xvnc.pid ] && kill "$(cat /tmp/.sudoos-xvnc.pid)" 2>/dev/null
   pkill -f xfce4-session 2>/dev/null
-  pkill -f dbus-daemon 2>/dev/null
-  rm -f /tmp/.sudoos-xvnc.pid
+  if [ -f "$DBUS_ENV" ]; then . "$DBUS_ENV"; kill "$DBUS_SESSION_BUS_PID" 2>/dev/null; fi
+  rm -f /tmp/.sudoos-xvnc.pid /tmp/.sudoos-websockify.pid "$DBUS_ENV"
 }
 
-if [ "$1" = "stop" ]; then
-  [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null
-  stop_all
-  exit 0
-fi
+set_dpi() {
+  [ -f "$DBUS_ENV" ] && . "$DBUS_ENV"
+  export DISPLAY=:1
+  xfconf-query -c xsettings -p /Xft/DPI -n -t int -s "$1" 2>/dev/null \
+    || xfconf-query -c xsettings -p /Xft/DPI -s "$1"
+  # Bigger cursor on high-DPI screens
+  xfconf-query -c xsettings -p /Gtk/CursorThemeSize -n -t int -s $(( 24 * $1 / 96 )) 2>/dev/null \
+    || xfconf-query -c xsettings -p /Gtk/CursorThemeSize -s $(( 24 * $1 / 96 ))
+  # XFCE doesn't scale panels or icons with the DPI: size them too (defaults: top bar 26, dock 48, icons 48)
+  xfconf-query -c xfce4-panel -p /panels/panel-1/size -s $(( 26 * $1 / 96 )) 2>/dev/null
+  xfconf-query -c xfce4-panel -p /panels/panel-2/size -s $(( 48 * $1 / 96 )) 2>/dev/null
+  xfconf-query -c xfce4-desktop -p /desktop-icons/icon-size -n -t uint -s $(( 48 * $1 / 96 )) 2>/dev/null \
+    || xfconf-query -c xfce4-desktop -p /desktop-icons/icon-size -s $(( 48 * $1 / 96 )) 2>/dev/null
+  return 0
+}
+
+case "$1" in
+  stop)
+    [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null
+    stop_all
+    exit 0 ;;
+  dpi)
+    set_dpi "${2:-96}"
+    exit 0 ;;
+esac
 
 GEOM="${1:-1280x720}"
+DPI="${SUDOOS_DPI:-96}"
 echo $$ > "$PIDFILE"
 trap 'stop_all; rm -f "$PIDFILE"; exit 0' TERM INT
 
@@ -28,16 +59,35 @@ export ICEAUTHORITY="$XDG_RUNTIME_DIR/ICEauthority"
 rm -f "$ICEAUTHORITY-c" "$ICEAUTHORITY-l" /tmp/.xfsm-ICE-*
 touch "$ICEAUTHORITY" && chmod 600 "$ICEAUTHORITY"
 
-Xvnc :1 -geometry "$GEOM" -depth 24 -rfbport 5901 -localhost -SecurityTypes None \
-     -AlwaysShared -ac &
+if [ "$SUDOOS_LAN" = 1 ] && [ -f /root/.vnc/sudoos-passwd ]; then
+  SECURITY=(-SecurityTypes VncAuth -PasswordFile /root/.vnc/sudoos-passwd)
+  echo "Wi-Fi display on: VNC port $VNC_PORT (password protected)"
+else
+  SECURITY=(-localhost -SecurityTypes None)
+fi
+
+Xvnc :1 -geometry "$GEOM" -depth 24 -dpi "$DPI" -rfbport "$VNC_PORT" "${SECURITY[@]}" \
+     -AlwaysShared -AcceptSetDesktopSize -ac &
 XVNC=$!
 echo $XVNC > /tmp/.sudoos-xvnc.pid
 
 for _ in $(seq 1 100); do [ -e /tmp/.X11-unix/X1 ] && break; sleep 0.1; done
 
+if [ "$SUDOOS_LAN" = 1 ] && [ "$SUDOOS_WEB" = 1 ] && command -v websockify >/dev/null && [ -d /usr/share/novnc ]; then
+  websockify --web /usr/share/novnc "$WEB_PORT" "localhost:$VNC_PORT" >/tmp/.sudoos-websockify.log 2>&1 &
+  echo $! > /tmp/.sudoos-websockify.pid
+  echo "Browser access on port $WEB_PORT"
+fi
+
+# One D-Bus session for XFCE, saved so `sudoos-desktop dpi` can reach xfconf later
+eval "$(dbus-launch --sh-syntax)"
+printf 'export DBUS_SESSION_BUS_ADDRESS=%q\nexport DBUS_SESSION_BUS_PID=%q\n' \
+  "$DBUS_SESSION_BUS_ADDRESS" "$DBUS_SESSION_BUS_PID" > "$DBUS_ENV"
+
 # Keep XFCE's compositor off (no GPU in proot) and start the session
 xfconf-query -c xfwm4 -p /general/use_compositing -s false >/dev/null 2>&1 || true
-dbus-launch --exit-with-session startxfce4 &
+startxfce4 &
+( sleep 4; set_dpi "$DPI" ) &
 
 wait $XVNC
 stop_all

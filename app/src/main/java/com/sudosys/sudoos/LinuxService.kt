@@ -15,6 +15,8 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import com.sudosys.sudoos.desktop.DesktopSettings
+import com.sudosys.sudoos.desktop.VncDes
 import com.sudosys.sudoos.linux.LinuxEnv
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
@@ -58,9 +60,17 @@ class LinuxService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_EXIT) {
-            shutdown()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_EXIT -> {
+                shutdown()
+                return START_NOT_STICKY
+            }
+            ACTION_START_DESKTOP -> startDesktop(
+                intent.getIntExtra("width", 1920), intent.getIntExtra("height", 1080),
+                intent.getIntExtra("dpi", 96),
+            )
+            ACTION_RESTART_DESKTOP -> if (desktopProcess != null) restartDesktop()
+            ACTION_STOP_DESKTOP -> stopDesktop()
         }
         return START_NOT_STICKY
     }
@@ -117,52 +127,109 @@ class LinuxService : Service() {
 
     // ---------------------------------------------------------------- desktop
 
+    /** How the desktop was started; Wi-Fi display changes need a restart to apply. */
+    data class DesktopOptions(val lan: Boolean, val web: Boolean, val password: String?)
+
+    @Volatile var desktopOptions: DesktopOptions? = null
+        private set
+
+    fun currentDesktopOptions(): DesktopOptions {
+        val s = DesktopSettings(this)
+        return if (s.wifiDisplay) DesktopOptions(true, s.browserAccess, s.wifiPassword)
+        else DesktopOptions(false, false, null)
+    }
+
     /** Starts Xvnc + XFCE inside Ubuntu at [width]x[height]. No-op if already running. */
     @Synchronized
-    fun startDesktop(width: Int, height: Int) {
+    fun startDesktop(width: Int, height: Int, dpi: Int = 96) {
         if (desktopProcess?.isAlive == true) return
+        desktopGeometry = Triple(width, height, dpi)
+        val opts = currentDesktopOptions()
+        if (opts.lan && opts.password != null) {
+            val dir = File(env.rootfs, "root/.vnc").apply { mkdirs() }
+            File(dir, "sudoos-passwd").apply {
+                writeBytes(VncDes.passwordFile(opts.password))
+                setReadable(false, false); setReadable(true, true)
+            }
+        }
         val argv = env.prootCommand(
             listOf("/bin/bash", "/usr/local/bin/sudoos-desktop", "${width}x$height"),
+            mapOf(
+                "SUDOOS_LAN" to if (opts.lan) "1" else "0",
+                "SUDOOS_WEB" to if (opts.web) "1" else "0",
+                "SUDOOS_DPI" to dpi.toString(),
+                "SUDOOS_VNC_PORT" to DesktopSettings.VNC_PORT.toString(),
+                "SUDOOS_WEB_PORT" to DesktopSettings.WEB_PORT.toString(),
+            ),
         )
-        val pb = ProcessBuilder(argv)
-            .directory(filesDir)
-            .redirectErrorStream(true)
-            .redirectOutput(ProcessBuilder.Redirect.to(env.desktopLog))
-        pb.environment().apply {
-            clear()
-            env.hostEnv().forEach { kv -> kv.split("=", limit = 2).let { put(it[0], it[1]) } }
-        }
-        val process = pb.start()
+        val process = hostProcess(argv).redirectOutput(ProcessBuilder.Redirect.to(env.desktopLog)).start()
         desktopProcess = process
+        desktopOptions = opts
         _desktopRunning.value = true
         updateNotification()
         Thread({
             process.waitFor()
             synchronized(this) {
-                if (desktopProcess === process) desktopProcess = null
+                if (desktopProcess === process) {
+                    desktopProcess = null
+                    desktopOptions = null
+                    _desktopRunning.value = false
+                }
             }
-            _desktopRunning.value = false
             updateNotification()
         }, "desktop-watch").start()
     }
 
-    fun stopDesktop() {
-        val process = desktopProcess ?: return
+    fun stopDesktop(then: (() -> Unit)? = null) {
+        val process = desktopProcess
+        if (process == null) { then?.invoke(); return }
         Thread({
             // Ask the guest to shut down cleanly, then make sure proot is gone.
-            runCatching {
-                ProcessBuilder(env.prootCommand(listOf("/bin/bash", "/usr/local/bin/sudoos-desktop", "stop")))
-                    .directory(filesDir)
-                    .also { pb ->
-                        pb.environment().clear()
-                        env.hostEnv().forEach { kv -> kv.split("=", limit = 2).let { pb.environment()[it[0]] = it[1] } }
-                    }
-                    .redirectErrorStream(true)
-                    .start()
-                    .waitFor(5, TimeUnit.SECONDS)
-            }
+            runGuest("/usr/local/bin/sudoos-desktop stop", 5)
             if (!process.waitFor(3, TimeUnit.SECONDS)) process.destroyForcibly()
+            process.waitFor(3, TimeUnit.SECONDS)
+            then?.invoke()
         }, "desktop-stop").start()
+    }
+
+    /** Size and DPI the desktop was last started with (kept up to date by live resizes). */
+    @Volatile var desktopGeometry = Triple(1920, 1080, 96)
+
+    /** True while [restartDesktop] is stopping and starting the desktop; viewers should keep retrying. */
+    @Volatile var desktopRestarting = false
+        private set
+
+    /** Restarts the desktop with the current settings (e.g. after turning Wi-Fi display on). */
+    fun restartDesktop() {
+        val (w, h, dpi) = desktopGeometry
+        desktopRestarting = true
+        stopDesktop {
+            android.os.Handler(mainLooper).post {
+                try { startDesktop(w, h, dpi) } finally { desktopRestarting = false }
+            }
+        }
+    }
+
+    /** Runs a short shell command inside Ubuntu and waits up to [timeoutSec]. */
+    fun runGuest(command: String, timeoutSec: Long = 10): Boolean = runCatching {
+        hostProcess(env.prootCommand(listOf("/bin/bash", "-c", command)))
+            .redirectOutput(ProcessBuilder.Redirect.appendTo(env.desktopLog))
+            .start()
+            .waitFor(timeoutSec, TimeUnit.SECONDS)
+    }.getOrDefault(false)
+
+    /** Sets the desktop's font/UI DPI (96 = 100%) without restarting it. */
+    fun setDesktopDpi(dpi: Int) {
+        Thread({ runGuest("/usr/local/bin/sudoos-desktop dpi $dpi") }, "desktop-dpi").start()
+    }
+
+    private fun hostProcess(argv: List<String>): ProcessBuilder {
+        val pb = ProcessBuilder(argv).directory(filesDir).redirectErrorStream(true)
+        pb.environment().apply {
+            clear()
+            env.hostEnv().forEach { kv -> kv.split("=", limit = 2).let { put(it[0], it[1]) } }
+        }
+        return pb
     }
 
     val desktopLog: File get() = env.desktopLog
@@ -206,7 +273,9 @@ class LinuxService : Service() {
         val parts = mutableListOf<String>()
         val n = sessions.size
         parts += if (n == 1) "1 terminal" else "$n terminals"
-        if (_desktopRunning.value) parts += "desktop running"
+        if (_desktopRunning.value) {
+            parts += if (desktopOptions?.lan == true) "desktop on Wi-Fi" else "desktop running"
+        }
         if (isWakeLockHeld) parts += "wake lock held"
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_sudoos)
@@ -228,6 +297,9 @@ class LinuxService : Service() {
         private const val NOTIFICATION_ID = 1
         const val ACTION_EXIT = "com.sudosys.sudoos.EXIT"
         const val ACTION_EXITED = "com.sudosys.sudoos.EXITED"
+        const val ACTION_START_DESKTOP = "com.sudosys.sudoos.START_DESKTOP"
+        const val ACTION_RESTART_DESKTOP = "com.sudosys.sudoos.RESTART_DESKTOP"
+        const val ACTION_STOP_DESKTOP = "com.sudosys.sudoos.STOP_DESKTOP"
 
         fun createChannel(context: Context) {
             val nm = context.getSystemService(NotificationManager::class.java)

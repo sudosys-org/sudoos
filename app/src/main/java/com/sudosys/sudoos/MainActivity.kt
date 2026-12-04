@@ -93,6 +93,12 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     openDesktop = { startActivity(Intent(this, DesktopActivity::class.java)) },
+                    installWebAccess = {
+                        startActivity(
+                            Intent(this, TerminalActivity::class.java)
+                                .putExtra(TerminalActivity.EXTRA_RUN, "sudoos-install-webaccess"),
+                        )
+                    },
                     openAbout = { startActivity(Intent(this, AboutActivity::class.java)) },
                     onStopLinux = {
                         startService(Intent(this, LinuxService::class.java).setAction(LinuxService.ACTION_EXIT))
@@ -148,6 +154,7 @@ private fun HomeScreen(
     openTerminal: () -> Unit,
     installDesktop: () -> Unit,
     openDesktop: () -> Unit,
+    installWebAccess: () -> Unit,
     openAbout: () -> Unit,
     onStopLinux: () -> Unit,
 ) {
@@ -228,7 +235,8 @@ private fun HomeScreen(
                             icon = Icons.Default.Computer,
                             title = "Desktop",
                             body = "XFCE desktop. Tap to click, long-press or two-finger tap to right-click, " +
-                                "two-finger drag to scroll, pinch to zoom.",
+                                "two-finger drag to scroll, pinch to zoom. A keyboard, mouse and " +
+                                "monitor work too.",
                             action = "Start desktop",
                             onClick = openDesktop,
                         )
@@ -242,6 +250,7 @@ private fun HomeScreen(
                             onClick = installDesktop,
                         )
                     }
+                    if (s.desktopInstalled) DisplaySettingsCard(s.webAccessInstalled, installWebAccess)
                     SettingsCard(onReset = { confirmReset = true })
                 }
             }
