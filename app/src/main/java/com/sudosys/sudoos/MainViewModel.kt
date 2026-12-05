@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sudosys.sudoos.linux.LinuxEnv
+import com.sudosys.sudoos.linux.Requirements
 import com.sudosys.sudoos.linux.RootfsInstaller
 import com.sudosys.sudoos.linux.UserAccount
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun install() {
         if (job?.isActive == true) return
+        // Refuse on phones that can't run it, rather than let Android struggle (or fill the storage)
+        Requirements.blocker(getApplication(), Requirements.Target.Ubuntu)?.let {
+            _state.value = UbuntuState.Failed(it)
+            return
+        }
         job = viewModelScope.launch {
             _state.value = UbuntuState.Installing("Preparing…", null)
             try {

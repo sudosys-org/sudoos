@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.sudosys.sudoos.linux.Requirements
 
 /** "Settings" tab: account, Android permissions, Ubuntu maintenance and about. */
 @Composable
@@ -109,6 +110,11 @@ fun SettingsScreen(
                 tint = MaterialTheme.colorScheme.error,
                 onClick = onReset,
             )
+        }
+
+        SectionHeader("This phone")
+        SettingsGroup {
+            RequirementRows(remember(tick) { Requirements.check(activity, Requirements.Target.Desktop) })
         }
 
         SectionHeader("About")

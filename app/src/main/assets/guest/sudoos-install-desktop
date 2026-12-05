@@ -7,6 +7,14 @@ export DEBIAN_FRONTEND=noninteractive
 
 c() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 
+# Stop early rather than fill up the phone (Android misbehaves when storage is full)
+FREE_MB=$(df -Pm / | awk 'NR==2 {print $4}')
+if [ -n "$FREE_MB" ] && [ "$FREE_MB" -lt 1500 ]; then
+  echo "Not enough free storage: the desktop needs about 1.5 GB, this phone has ${FREE_MB} MB free." >&2
+  echo "Free up some space in Android and try again." >&2
+  exit 1
+fi
+
 c "Updating package lists"
 apt-get update
 
@@ -17,7 +25,7 @@ apt-get install -y --no-install-recommends \
 c "Installing XFCE desktop + VNC server (this can take 5-15 minutes)"
 apt-get install -y --no-install-recommends \
   xfce4 xfce4-terminal xfce4-taskmanager mousepad thunar \
-  adwaita-icon-theme elementary-xfce-icon-theme fonts-dejavu-core \
+  adwaita-icon-theme elementary-xfce-icon-theme fonts-dejavu-core fonts-noto-core fonts-noto-color-emoji \
   tigervnc-standalone-server dbus-x11 at-spi2-core x11-xserver-utils xauth \
   pulseaudio pavucontrol
 

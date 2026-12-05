@@ -7,10 +7,19 @@ set -e
 export DEBIAN_FRONTEND=noninteractive
 say() { printf '\n\033[1;38;2;233;110;0m==> %s\033[0m\n' "$*"; }
 
-say "Setting up Firefox (about 110 MB download)"
+# Stop early rather than fill up the phone (Android misbehaves when storage is full)
+FREE_MB=$(df -Pm / | awk 'NR==2 {print $4}')
+if [ -n "$FREE_MB" ] && [ "$FREE_MB" -lt 800 ]; then
+  echo "Not enough free storage: Firefox needs about 800 MB, this phone has ${FREE_MB} MB free." >&2
+  echo "Free up some space in Android and try again." >&2
+  exit 1
+fi
+
+say "Setting up Firefox (about 130 MB download)"
 apt-get update
 apt-get install -y --no-install-recommends wget gpg ca-certificates
 
+if [ ! -s /etc/apt/sources.list.d/mozilla.list ]; then
 say "Adding Mozilla's package repository"
 install -d -m 0755 /etc/apt/keyrings
 wget -qO /etc/apt/keyrings/packages.mozilla.org.asc https://packages.mozilla.org/apt/repo-signing-key.gpg
@@ -25,19 +34,21 @@ echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://package
 # Prefer Mozilla's real package over Ubuntu's snap placeholder
 printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' > /etc/apt/preferences.d/mozilla
 apt-get update
+fi
 
 if ! apt-cache madison firefox | grep -q packages.mozilla.org; then
   echo "Mozilla has no Firefox package for this device ($(dpkg --print-architecture))." >&2
   exit 1
 fi
 
-say "Installing Firefox, video codecs and sound"
+say "Installing Firefox, video codecs, sound and fonts"
 # libavcodec60: H.264/AAC (live streams, most news and social sites). pulseaudio: sound; without
-# a sound device YouTube refuses to play live streams.
+# a sound device YouTube refuses to play live streams. fonts-noto-core: Hindi and the other
+# Indian scripts and most world languages (otherwise shown as boxes); fonts-noto-color-emoji: emoji.
 apt-get install -y firefox
-apt-get install -y --no-install-recommends libavcodec60 pulseaudio
+apt-get install -y --no-install-recommends libavcodec60 pulseaudio fonts-noto-core fonts-noto-color-emoji
 # Free the downloaded packages (hundreds of MB of phone storage)
 apt-get clean
 # Version of this setup; sudoos-browser re-runs it when the version goes up
-echo 2 > /etc/sudoos-browser-installed
+echo 3 > /etc/sudoos-browser-installed
 say "Firefox installed!"
