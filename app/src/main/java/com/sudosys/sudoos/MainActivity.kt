@@ -62,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +73,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.sudosys.sudoos.about.AboutActivity
 import com.sudosys.sudoos.desktop.DesktopActivity
+import com.sudosys.sudoos.linux.Requirements
 import com.sudosys.sudoos.linux.Ubuntu
 import com.sudosys.sudoos.terminal.TerminalActivity
 import kotlinx.coroutines.launch
@@ -94,6 +96,15 @@ class MainActivity : ComponentActivity() {
                     vm = vm,
                     openTerminal = { startActivity(Intent(this, TerminalActivity::class.java)) },
                     installDesktop = {
+                        val blocker = Requirements.blocker(this, Requirements.Target.Desktop)
+                        if (blocker != null) {
+                            android.app.AlertDialog.Builder(this)
+                                .setTitle("Can't set up the desktop")
+                                .setMessage(blocker)
+                                .setPositiveButton("OK", null)
+                                .show()
+                            return@HomeScreen
+                        }
                         startActivity(
                             Intent(this, TerminalActivity::class.java)
                                 .putExtra(TerminalActivity.EXTRA_RUN, "sudoos-install-desktop"),
@@ -269,19 +280,29 @@ private fun SetupScreen(state: UbuntuState, vm: MainViewModel) {
         }
         when (state) {
             UbuntuState.Checking -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            UbuntuState.NotInstalled -> SettingsGroup {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Install Ubuntu", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Downloads Ubuntu ${Ubuntu.VERSION} (about 30 MB) and sets it up on this device.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Button(onClick = vm::install, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Download, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Install")
+            UbuntuState.NotInstalled -> {
+                val context = LocalContext.current
+                val items = remember { Requirements.check(context, Requirements.Target.Ubuntu) }
+                val blocker = remember { Requirements.blocker(context, Requirements.Target.Ubuntu) }
+                SettingsGroup {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Install Ubuntu", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Downloads Ubuntu ${Ubuntu.VERSION} (about 30 MB) and sets it up on this device.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (blocker != null) {
+                            Text(blocker, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                        }
+                        Button(onClick = vm::install, enabled = blocker == null, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Download, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Install")
+                        }
                     }
                 }
+                SectionHeader("This phone")
+                SettingsGroup { RequirementRows(items) }
             }
             is UbuntuState.Installing -> SettingsGroup {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

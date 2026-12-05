@@ -49,6 +49,7 @@ https://github.com/termux/libandroid-shmem, or by asking SudoSys Private Limited
 | Mozilla Firefox (optional, web browser) | packages.mozilla.org | MPL-2.0; Firefox is a trademark of the Mozilla Foundation |
 | PulseAudio (sound, installed with the desktop/browser) | Ubuntu archive | LGPL-2.1 |
 | FFmpeg libavcodec (H.264/AAC for Firefox) | Ubuntu archive | LGPL-2.1+ / GPL-2.0+ |
+| Noto fonts and Noto Color Emoji (Indian scripts, world languages, emoji) | Ubuntu archive | OFL-1.1 (emoji images Apache-2.0) |
 | noVNC (optional, browser access) | Ubuntu archive | MPL-2.0 |
 | websockify (optional, browser access) | Ubuntu archive | LGPL-3.0 |
 

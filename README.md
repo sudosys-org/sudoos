@@ -147,7 +147,11 @@ mirroring, scaling, Wi-Fi display) and **Settings** (account, permissions, reset
 | Android | 8.0 (API 26), arm64 or x86_64 | 12 or later (turn off the process limit, below) |
 | RAM | 3 GB (terminal: 2 GB) | 6 GB or more. 4 GB works for the desktop and light browsing |
 | CPU | Any 64-bit 8-core | Cortex-A76 or newer big cores (2020 mid-range and up) |
-| Free storage | 3 GB | 6 GB or more for your own apps and files |
+| Free storage | 1 GB for Ubuntu, 3 GB with the desktop | 6 GB or more for your own apps and files |
+
+The app shows how this phone compares (Settings → **This phone**, and on the install screen) and
+refuses to install Ubuntu or the desktop below the minimum, so it can't run the phone out of memory
+or storage. The desktop and Firefox installers also stop early if storage is short.
 
 Ubuntu with the desktop and Firefox takes about 2 GB. Firefox alone uses about 1 GB of RAM, so on a
 4 GB phone keep to one or two tabs and close other Android apps.

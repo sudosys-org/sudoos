@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -118,5 +122,24 @@ fun IconBadge(icon: ImageVector, size: Dp = 44.dp, tint: Color = MaterialTheme.c
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.55f))
+    }
+}
+
+/** One row per requirement: a green tick, an amber warning (below recommended) or a red cross. */
+@Composable
+fun RequirementRows(items: List<com.sudosys.sudoos.linux.Requirements.Item>) {
+    items.forEachIndexed { i, item ->
+        if (i > 0) GroupDivider()
+        val (icon, tint) = when {
+            !item.ok -> Icons.Default.Cancel to MaterialTheme.colorScheme.error
+            item.low -> Icons.Default.Warning to Color(0xFFFFB74D)
+            else -> Icons.Default.CheckCircle to Color(0xFF66BB6A)
+        }
+        ListItem(
+            headlineContent = { Text("${item.name}: ${item.have}") },
+            supportingContent = { Text(item.need) },
+            leadingContent = { Icon(icon, contentDescription = if (item.ok) "OK" else "Not enough", tint = tint) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
     }
 }

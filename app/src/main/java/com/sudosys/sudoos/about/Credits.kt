@@ -140,6 +140,15 @@ object Credits {
             url = "https://ffmpeg.org/",
         ),
         Credit(
+            name = "Noto fonts",
+            usedFor = "Text in Hindi and the other Indian scripts, most world languages, and emoji. " +
+                "Installed from Ubuntu with the desktop and browser.",
+            copyright = "Copyright © Google LLC and the Noto project authors.",
+            license = "SIL Open Font License 1.1 (emoji images: Apache 2.0)",
+            licenseFiles = listOf("OFL-1.1.txt", "Apache-2.0.txt"),
+            url = "https://fonts.google.com/noto",
+        ),
+        Credit(
             name = "noVNC",
             usedFor = "Shows the desktop in a web browser for Wi-Fi display (optional), installed from the Ubuntu archive.",
             copyright = "Copyright © The noVNC authors.",

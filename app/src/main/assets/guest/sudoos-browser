@@ -7,7 +7,7 @@
 # would only add a "security sandbox is disabled" banner: the protection is the same.)
 export MOZ_SHM_NO_SEALS=1 MOZ_FAKE_NO_SANDBOX=1
 
-SETUP_VERSION=2  # must match what sudoos-install-browser writes
+SETUP_VERSION=3  # must match what sudoos-install-browser writes
 installed() { [ -x /usr/bin/firefox ] && [ "$(cat /etc/sudoos-browser-installed 2>/dev/null)" = "$SETUP_VERSION" ]; }
 
 # A Firefox killed with the desktop leaves its profile locked ("Firefox is already running").
@@ -30,6 +30,8 @@ if ! installed; then
     echo; echo "Firefox could not be installed. Check your internet connection and try again."
     read -rp "Press Enter to close." _' || true
   installed || exit 1
+  # The panel was started before the new fonts: restart it so window titles in Hindi etc. show
+  pgrep -x xfce4-panel >/dev/null && (xfce4-panel -r >/dev/null 2>&1 &)
 fi
 # Sound may have just been installed by the setup above, or stopped: make sure it runs
 [ -n "$DISPLAY" ] && sudoos-sound
