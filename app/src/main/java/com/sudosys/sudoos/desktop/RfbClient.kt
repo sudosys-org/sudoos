@@ -10,6 +10,7 @@ import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Minimal RFB (VNC) 3.3/3.7/3.8 client for the local Xvnc server.
@@ -25,6 +26,8 @@ class RfbClient(private val listener: Listener, private val password: String? = 
         fun onConnected(width: Int, height: Int, name: String)
         fun onResize(width: Int, height: Int)
         fun onFramebufferUpdated(x: Int, y: Int, w: Int, h: Int)
+        /** All rectangles of one update have arrived: time to redraw. */
+        fun onUpdateDone() {}
         fun onServerCutText(text: String)
         fun onDisconnected(error: Throwable?)
     }
@@ -38,6 +41,13 @@ class RfbClient(private val listener: Listener, private val password: String? = 
     private lateinit var input: DataInputStream
     private lateinit var output: DataOutputStream
     @Volatile private var running = false
+
+    /**
+     * Most screen updates per second to ask for. Each update costs CPU in Xvnc, here and on the
+     * GPU, so a lower cap leaves more of a slow phone for the Linux apps themselves.
+     */
+    @Volatile var maxFps = 60
+    @Volatile private var lastRequestNanos = 0L
 
     /** True once the server has confirmed it can resize on request (ExtendedDesktopSize). */
     @Volatile var canResize = false; private set
@@ -173,7 +183,7 @@ class RfbClient(private val listener: Listener, private val password: String? = 
     // ------------------------------------------------------------------ receive
 
     private var rowBytes = ByteArray(0)
-    private var rowInts = IntArray(0)
+    private var rowView = ByteBuffer.wrap(rowBytes).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer()
 
     private fun receiveLoop() {
         while (running) {
@@ -232,27 +242,46 @@ class RfbClient(private val listener: Listener, private val password: String? = 
                 else -> throw IOException("Unsupported encoding $enc")
             }
         }
-        requestUpdate(incremental = true)
+        listener.onUpdateDone()
+        requestNextUpdate()
+    }
+
+    /** Asks for the next update, waiting first if that would exceed [maxFps]. */
+    private fun requestNextUpdate() {
+        val interval = 1_000_000_000L / maxFps.coerceIn(1, 240)
+        val wait = lastRequestNanos + interval - System.nanoTime()
+        if (wait > 0 && running) {
+            runCatching { sender.schedule({ requestUpdate(incremental = true) }, wait, TimeUnit.NANOSECONDS) }
+        } else {
+            requestUpdate(incremental = true)
+        }
     }
 
     private fun readRaw(x: Int, y: Int, w: Int, h: Int) {
+        // Read a band of rows at a time (up to ~256 KB) and copy it in under one lock
         val rowLen = w * 4
-        if (rowBytes.size < rowLen) {
-            rowBytes = ByteArray(rowLen)
-            rowInts = IntArray(w)
+        val band = maxOf(1, minOf(h, (256 shl 10) / maxOf(rowLen, 1)))
+        if (rowBytes.size < rowLen * band) {
+            rowBytes = ByteArray(rowLen * band)
+            rowView = ByteBuffer.wrap(rowBytes).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer()
         }
-        val bb = ByteBuffer.wrap(rowBytes).order(ByteOrder.LITTLE_ENDIAN)
-        for (row in 0 until h) {
-            input.readFully(rowBytes, 0, rowLen)
-            bb.clear()
-            bb.asIntBuffer().get(rowInts, 0, w)
+        var row = 0
+        while (row < h) {
+            val n = minOf(band, h - row)
+            input.readFully(rowBytes, 0, rowLen * n)
             synchronized(lock) {
                 val fb = pixels
-                val off = (y + row) * width + x
-                if (y + row < height && x + w <= width) {
-                    for (i in 0 until w) fb[off + i] = rowInts[i] or -0x1000000
+                if (x + w <= width) {
+                    for (r in 0 until n) {
+                        if (y + row + r >= height) break
+                        val off = (y + row + r) * width + x
+                        rowView.position(r * w)
+                        rowView.get(fb, off, w)
+                        for (i in off until off + w) fb[i] = fb[i] or -0x1000000
+                    }
                 }
             }
+            row += n
         }
         listener.onFramebufferUpdated(x, y, w, h)
     }
@@ -269,6 +298,7 @@ class RfbClient(private val listener: Listener, private val password: String? = 
     // ------------------------------------------------------------------ send
 
     fun requestUpdate(incremental: Boolean) = send {
+        lastRequestNanos = System.nanoTime()
         writeByte(3); writeByte(if (incremental) 1 else 0)
         writeShort(0); writeShort(0); writeShort(width); writeShort(height)
     }
@@ -300,7 +330,7 @@ class RfbClient(private val listener: Listener, private val password: String? = 
     }
 
     /** Writes happen on a dedicated thread: Android forbids network I/O on the UI thread. */
-    private val sender = Executors.newSingleThreadExecutor { r -> Thread(r, "rfb-send") }
+    private val sender = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "rfb-send") }
 
     private fun send(block: DataOutputStream.() -> Unit) {
         if (!running) return

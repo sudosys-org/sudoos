@@ -1,0 +1,43 @@
+#!/bin/bash
+# Installs need root: as a normal user, ask for the sudo password.
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+# Installs Firefox from Mozilla's APT repository. (Ubuntu's own firefox/chromium packages
+# are snaps, and snap can't run inside proot.)
+set -e
+export DEBIAN_FRONTEND=noninteractive
+say() { printf '\n\033[1;38;2;233;110;0m==> %s\033[0m\n' "$*"; }
+
+say "Setting up Firefox (about 110 MB download)"
+apt-get update
+apt-get install -y --no-install-recommends wget gpg ca-certificates
+
+say "Adding Mozilla's package repository"
+install -d -m 0755 /etc/apt/keyrings
+wget -qO /etc/apt/keyrings/packages.mozilla.org.asc https://packages.mozilla.org/apt/repo-signing-key.gpg
+FPR=$(gpg -n -q --import --import-options import-show /etc/apt/keyrings/packages.mozilla.org.asc \
+      | awk '/pub/{getline; gsub(/^ +| +$/,""); print}')
+if [ "$FPR" != "35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3" ]; then
+  echo "Mozilla's signing key did not match (got: $FPR). Stopping." >&2
+  exit 1
+fi
+echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" \
+  > /etc/apt/sources.list.d/mozilla.list
+# Prefer Mozilla's real package over Ubuntu's snap placeholder
+printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' > /etc/apt/preferences.d/mozilla
+apt-get update
+
+if ! apt-cache madison firefox | grep -q packages.mozilla.org; then
+  echo "Mozilla has no Firefox package for this device ($(dpkg --print-architecture))." >&2
+  exit 1
+fi
+
+say "Installing Firefox, video codecs and sound"
+# libavcodec60: H.264/AAC (live streams, most news and social sites). pulseaudio: sound; without
+# a sound device YouTube refuses to play live streams.
+apt-get install -y firefox
+apt-get install -y --no-install-recommends libavcodec60 pulseaudio
+# Free the downloaded packages (hundreds of MB of phone storage)
+apt-get clean
+# Version of this setup; sudoos-browser re-runs it when the version goes up
+echo 2 > /etc/sudoos-browser-installed
+say "Firefox installed!"

@@ -52,6 +52,11 @@ class LinuxEnv(private val context: Context) {
 
     fun markInstalled() = installedMarker.writeText(Ubuntu.VERSION)
 
+    /** The user account made with "Create your account"; null = sessions run as root. */
+    val userName: String?
+        get() = runCatching { File(rootfs, "etc/sudoos-user").readText().trim() }.getOrNull()
+            ?.takeIf { USER_NAME.matches(it) }
+
     val prootBinary get() = File(nativeDir, "libproot.so")
 
     /** Environment for the host-side proot process itself. */
@@ -133,12 +138,29 @@ class LinuxEnv(private val context: Context) {
         return args
     }
 
-    /** argv for an interactive login shell. */
-    fun loginShell(): List<String> = prootCommand(listOf("/bin/bash", "--login"))
+    /** Like [prootCommand], but runs [command] as the SudoOS user when one has been created. */
+    fun userCommand(command: List<String>, extraEnv: Map<String, String> = emptyMap()): List<String> {
+        val user = userName ?: return prootCommand(command, extraEnv)
+        // su -l starts from a clean login environment, so pass our variables explicitly
+        val inner = (listOf("env") + extraEnv.map { (k, v) -> "$k=$v" } + command)
+            .joinToString(" ") { shellQuote(it) }
+        return prootCommand(listOf("/bin/su", "-l", user, "-c", inner))
+    }
+
+    /** argv for an interactive login shell (as the SudoOS user, if any). */
+    fun loginShell(): List<String> =
+        userName?.let { prootCommand(listOf("/bin/su", "-l", it)) } ?: prootCommand(listOf("/bin/bash", "--login"))
 
     /** argv that runs [script] in a login shell, then leaves the user in an interactive shell. */
-    fun shellRunning(script: String): List<String> =
-        prootCommand(listOf("/bin/bash", "--login", "-c", "$script; exec /bin/bash --login"))
+    fun shellRunning(script: String): List<String> {
+        val command = listOf("/bin/bash", "--login", "-c", "$script; exec /bin/bash --login")
+        val user = userName ?: return prootCommand(command)
+        // Not `su -c`: it calls setsid(), so the shell loses the terminal and sudo can't ask for
+        // the password. --session-command runs the same command but keeps the terminal.
+        return prootCommand(
+            listOf("/bin/su", "-l", user, "--session-command", command.joinToString(" ") { shellQuote(it) }),
+        )
+    }
 
     fun writeFakeProc() {
         FakeProc.entries.forEach { (procPath, content) ->
@@ -179,3 +201,15 @@ private object FakeProc {
         ).joinToString("\n", postfix = "\n"),
     )
 }
+
+/** Valid Linux user names for the SudoOS account (Debian's default rule, lowercase). */
+val USER_NAME = Regex("^[a-z][a-z0-9_-]{0,31}$")
+
+/** Names that already belong to Ubuntu's system accounts. */
+val RESERVED_USER_NAMES = setOf(
+    "root", "daemon", "bin", "sys", "sync", "games", "man", "lp", "mail", "news", "uucp", "proxy",
+    "www-data", "backup", "list", "irc", "gnats", "nobody", "messagebus", "systemd-network",
+    "systemd-resolve", "systemd-timesync", "syslog", "_apt", "ubuntu", "admin", "sudo", "users",
+)
+
+private fun shellQuote(s: String) = "'" + s.replace("'", "'\\''") + "'"

@@ -1,0 +1,36 @@
+#!/bin/bash
+# Sound for the SudoOS desktop. Safe to run any time: starts PulseAudio only if it isn't running.
+#   sudoos-sound          start if needed
+#   sudoos-sound restart  start fresh
+#   sudoos-sound status   show what's going on (for troubleshooting)
+# PulseAudio mixes every app into a virtual output ("Phone speaker") and serves it as raw PCM on
+# localhost only; the SudoOS app reads it and plays it on the phone.
+# (Without any sound device, sites like YouTube refuse to play live streams.)
+PORT="${SUDOOS_SOUND_PORT:-4714}"
+LOG=/tmp/.sudoos-pulse-$(id -un).log
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-$(id -un)}"
+mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null && chmod 700 "$XDG_RUNTIME_DIR"
+# Ask the server itself: under proot `pulseaudio --check` can't recognise its own process
+running() { pactl info >/dev/null 2>&1; }
+
+if [ "$1" = status ]; then
+  command -v pulseaudio >/dev/null || { echo "PulseAudio is not installed: run sudoos-install-browser"; exit 1; }
+  running && echo "PulseAudio: running" || echo "PulseAudio: NOT running"
+  pactl list short sinks 2>&1
+  pactl list short sink-inputs 2>&1 | sed 's/^/playing: /'
+  echo "--- $LOG"; tail -n 15 "$LOG" 2>/dev/null | grep -v system_bus
+  exit 0
+fi
+
+command -v pulseaudio >/dev/null || exit 0
+if [ "$1" != restart ] && running; then
+  exit 0
+fi
+# Not answering (or restart asked): clear out any hung one, which would keep the port busy
+pkill -x pulseaudio 2>/dev/null && sleep 1
+pulseaudio --start --exit-idle-time=-1 --realtime=no --high-priority=no -n \
+  --log-time=true --log-target=file:"$LOG" \
+  --load="module-null-sink sink_name=phone rate=48000 sink_properties=device.description=Phone_speaker" \
+  --load="module-native-protocol-unix" \
+  --load="module-simple-protocol-tcp listen=127.0.0.1 port=$PORT record=true playback=false source=phone.monitor format=s16le rate=48000 channels=2" \
+  || { echo "Sound could not be started (see $LOG)" >&2; exit 1; }

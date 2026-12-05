@@ -170,9 +170,9 @@ class DesktopActivity : ComponentActivity(), DisplayManager.DisplayListener, Inp
             }.coerceIn(1f, 3f)
             return Triple(even(w), even(h), (96 * scale).roundToInt())
         }
-        // Phone: landscape, long side at most 1600px, standard 96 DPI
+        // Phone: landscape, long side at most the chosen width (default 1280 or 1600), standard 96 DPI
         if (h > w) { val t = w; w = h; h = t }
-        val down = max(1f, max(w, h) / 1600f)
+        val down = max(1f, max(w, h) / settings.phoneWidth.toFloat())
         return Triple(even(w / down), even(h / down), 96)
     }
 
@@ -211,6 +211,7 @@ class DesktopActivity : ComponentActivity(), DisplayManager.DisplayListener, Inp
         connectAttempts++
         val password = binding.service?.desktopOptions?.password
         val c = RfbClient(rfbListener, password)
+        c.maxFps = settings.maxFps
         client = c
         input.client = c
         phoneVnc.client = c
@@ -234,6 +235,10 @@ class DesktopActivity : ComponentActivity(), DisplayManager.DisplayListener, Inp
 
         override fun onFramebufferUpdated(x: Int, y: Int, w: Int, h: Int) {
             active?.onUpdate(x, y, w, h)
+        }
+
+        override fun onUpdateDone() {
+            active?.postInvalidateOnAnimation()
         }
 
         override fun onServerCutText(text: String) = runOnUiThread {
@@ -477,6 +482,7 @@ class DesktopActivity : ComponentActivity(), DisplayManager.DisplayListener, Inp
         super.onResume()
         // The TV mirroring / scale settings may have changed on the home screen
         if (::tvButton.isInitialized) updateTvButton()
+        client?.maxFps = settings.maxFps
         if (client != null) scheduleResize()
     }
 

@@ -1,0 +1,32 @@
+#!/bin/bash
+# Creates the SudoOS user account with sudo rights. Run as root by the SudoOS app:
+#   sudoos-create-user NAME      (the password is read from stdin)
+set -e
+NAME="$1"
+[[ "$NAME" =~ ^[a-z][a-z0-9_-]{0,31}$ ]] || { echo "Invalid user name." >&2; exit 2; }
+IFS= read -r PASS || true
+[ -n "$PASS" ] || { echo "The password is empty." >&2; exit 2; }
+export DEBIAN_FRONTEND=noninteractive
+
+if [ ! -x /usr/bin/sudo ]; then
+  echo "Installing sudo…"
+  apt-get update -q || true
+  apt-get install -y -q sudo
+fi
+
+if id "$NAME" >/dev/null 2>&1; then
+  [ "$(id -u "$NAME")" -ge 1000 ] || { echo "\"$NAME\" is a system account. Choose another name." >&2; exit 3; }
+else
+  useradd -m -s /bin/bash -G sudo "$NAME"
+fi
+usermod -aG sudo "$NAME"
+printf '%s:%s\n' "$NAME" "$PASS" | chpasswd
+
+# proot can't show Ubuntu's supplementary groups to sudo, so the sudo group alone isn't
+# enough: name the user in sudoers too.
+printf '%s ALL=(ALL:ALL) ALL\n' "$NAME" > /etc/sudoers.d/sudoos-user
+chmod 440 /etc/sudoers.d/sudoos-user
+visudo -cf /etc/sudoers.d/sudoos-user >/dev/null
+
+echo "$NAME" > /etc/sudoos-user
+echo "Created user $NAME."

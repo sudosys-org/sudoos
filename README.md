@@ -74,9 +74,14 @@ Play Console.
 
 ## Using it
 
+The app has three tabs: **Home** (start the terminal and desktop), **Display** (monitor, TV
+mirroring, scaling, Wi-Fi display) and **Settings** (account, permissions, reset, about).
+
+- **Your account:** on Home, **Create your account** makes a normal Linux user in the `sudo` group.
+  The terminal and desktop then run as that user, and admin commands use `sudo` with your password.
+  The app never stores the password. Until you create an account, you work as root.
 - **Terminal:** tap to show the keyboard. Pinch or tap A−/A+ to change the font size. Tap `+` for
-  a new session, and long-press a tab to close it. You are root, so `apt install ...` works, and
-  `sudo` is a shim.
+  a new session, and long-press a tab to close it.
 - **Desktop:** first tap **Set up desktop** (it installs in a terminal so you can watch). After that,
   tap **Start desktop**.
   - tap: left click
@@ -87,6 +92,15 @@ Play Console.
   - toolbar: keyboard, Esc, Tab, sticky Ctrl/Alt/Super, arrows, Paste (Android to Ubuntu clipboard),
     Fit, Stop
 - Text you copy in Ubuntu goes to the Android clipboard automatically.
+- **Web browser:** click the globe in the dock (or run `firefox`). The first time, SudoOS installs
+  Firefox from Mozilla's own repository (about 110 MB with video codecs and sound; Ubuntu's
+  `firefox`/`chromium` packages are snaps, which can't run in proot), then opens it. It asks for
+  your password (sudo) to install. Firefox runs with `MOZ_SHM_NO_SEALS=1` (without it every tab
+  crashes) and without its security sandbox, which needs kernel features proot can't provide.
+  SudoOS also sets Firefox to use only a few processes (see the phantom process killer below).
+- **Sound:** the desktop plays sound on the phone. PulseAudio inside Ubuntu mixes all apps into a
+  "Phone speaker" output, and the app plays it through Android. Volume keys work as for any media.
+  (Without a sound device, YouTube refuses to play live streams.)
 
 ### Keyboard, mouse and monitor
 
@@ -118,7 +132,7 @@ Play Console.
   desktop then stays at 1920×1080 and is letterboxed on the phone, so the TV shows a full desktop.
   On Samsung, also set Smart View → *Phone aspect ratio* → *Full screen on connected device*. If
   the phone exposes the Miracast TV as a real second display, monitor mode starts on its own.
-- **Wi-Fi display** (sideload build): turn it on from the home screen to see the desktop on a PC,
+- **Wi-Fi display** (sideload build): turn it on in the **Display** tab to see the desktop on a PC,
   laptop, TV or tablet on the same Wi-Fi. Use a VNC viewer (TigerVNC, RealVNC) at `PHONE_IP:5901`
   with the password shown. Or tap **Install browser access** to open
   `http://PHONE_IP:6080/vnc.html` in any browser. Use this when the phone has no video output (for
@@ -126,15 +140,45 @@ Play Console.
   Only use it on networks you trust: VNC passwords are at most 8 characters and the stream is not
   encrypted.
 
+## Recommended phones and performance
+
+| | Minimum | Recommended |
+|---|---|---|
+| Android | 8.0 (API 26), arm64 or x86_64 | 12 or later (turn off the process limit, below) |
+| RAM | 3 GB (terminal: 2 GB) | 6 GB or more. 4 GB works for the desktop and light browsing |
+| CPU | Any 64-bit 8-core | Cortex-A76 or newer big cores (2020 mid-range and up) |
+| Free storage | 3 GB | 6 GB or more for your own apps and files |
+
+Ubuntu with the desktop and Firefox takes about 2 GB. Firefox alone uses about 1 GB of RAM, so on a
+4 GB phone keep to one or two tabs and close other Android apps.
+
+There is no GPU inside proot: the CPU draws everything, Firefox and video included. To keep the
+desktop smooth:
+
+- Install a **release** build. Debug builds run the app's display code several times slower.
+- **Display → Performance:** *Screen updates* at 30 per second (the default below 8 GB of RAM)
+  leaves more CPU for your apps. *Desktop size* "Faster · 1280" draws about a third fewer pixels.
+- YouTube: pick 480p or 720p in the player's settings. SudoOS turns off AV1, the codec that is
+  hardest to decode, so YouTube sends VP9 or H.264 instead.
+- Turn off the Android 12+ process limit (see the next section), or Android may close the desktop
+  when memory is low.
+
 ## Known limitations (proot)
 
 - No systemd and no services started at boot. Start daemons by hand.
 - No kernel modules, Docker, snap, or raw sockets (`ping` may fail). You can't bind to ports
   below 1024.
+- Users and file permissions are not a security boundary: proot can't enforce them, so your user
+  can still change any file in Ubuntu. Accounts and `sudo` keep everyday work tidy and safe from
+  mistakes, not from malicious programs.
 - No GPU acceleration. XFCE's compositor is turned off.
 - XFCE logs harmless `ICE ... Authentication Rejected` warnings. The desktop works normally.
-- **Android 12 and later**: the "phantom process killer" may kill busy sessions (it allows at
-  most 32 child processes per app). Turn it off from a computer:
+- **Android 12 and later**: the "phantom process killer" stops an app's background processes once
+  it has more than 32 of them, which kills Linux programs at random (sound stops, the desktop
+  closes). The desktop plus Firefox is close to that limit. Turn it off once:
+  - **Android 14 and later:** Settings → Developer options → **Disable child process
+    restrictions**.
+  - **Android 12–13**, from a computer:
   ```bash
   adb shell "settings put global settings_enable_monitor_phantom_procs false"   # Android 12L/13+
   adb shell "/system/bin/device_config set_sync_disabled_for_tests persistent; \

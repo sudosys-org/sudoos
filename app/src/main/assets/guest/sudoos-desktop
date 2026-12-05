@@ -7,15 +7,18 @@
 #   SUDOOS_LAN=1   listen on the network with a VNC password (Wi-Fi display), else localhost only
 #   SUDOOS_WEB=1   also serve noVNC to web browsers (if installed)
 #   SUDOOS_DPI     initial DPI
+#   SUDOOS_SOUND_PORT  local port the app reads the sound from
 PIDFILE=/tmp/.sudoos-desktop.pid
 DBUS_ENV=/tmp/.sudoos-dbus.env
 VNC_PORT="${SUDOOS_VNC_PORT:-5901}"
 WEB_PORT="${SUDOOS_WEB_PORT:-6080}"
+SOUND_PORT="${SUDOOS_SOUND_PORT:-4714}"
 
 stop_all() {
   [ -f /tmp/.sudoos-websockify.pid ] && kill "$(cat /tmp/.sudoos-websockify.pid)" 2>/dev/null
   [ -f /tmp/.sudoos-xvnc.pid ] && kill "$(cat /tmp/.sudoos-xvnc.pid)" 2>/dev/null
   pkill -f xfce4-session 2>/dev/null
+  pkill -x pulseaudio 2>/dev/null
   if [ -f "$DBUS_ENV" ]; then . "$DBUS_ENV"; kill "$DBUS_SESSION_BUS_PID" 2>/dev/null; fi
   rm -f /tmp/.sudoos-xvnc.pid /tmp/.sudoos-websockify.pid "$DBUS_ENV"
 }
@@ -51,16 +54,30 @@ DPI="${SUDOOS_DPI:-96}"
 echo $$ > "$PIDFILE"
 trap 'stop_all; rm -f "$PIDFILE"; exit 0' TERM INT
 
-export DISPLAY=:1 HOME=/root USER=root SHELL=/bin/bash XDG_RUNTIME_DIR=/tmp/runtime-root
+# Runs as the SudoOS user (or root if no account was created)
+ME="$(id -un)"
+export DISPLAY=:1 USER="$ME" LOGNAME="$ME" HOME="$(getent passwd "$ME" | cut -d: -f6)" SHELL=/bin/bash \
+       XDG_RUNTIME_DIR="/tmp/runtime-$ME"
+# Gecko apps (Firefox, Thunderbird) crash under proot without these
+export MOZ_FAKE_NO_SANDBOX=1 MOZ_SHM_NO_SEALS=1
 mkdir -p "$XDG_RUNTIME_DIR" /tmp/.X11-unix && chmod 700 "$XDG_RUNTIME_DIR" && chmod 1777 /tmp/.X11-unix
 rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
+# Lighter session on a phone: no accessibility bus (3 processes), no screensaver animating
+# through the display, and no second sound server (sudoos-sound runs ours)
+export NO_AT_BRIDGE=1 GTK_A11Y=none
+mkdir -p "$HOME/.config/autostart"
+for app in at-spi-dbus-bus pulseaudio xscreensaver; do
+  f="$HOME/.config/autostart/$app.desktop"
+  [ -e "$f" ] || printf '[Desktop Entry]\nType=Application\nName=%s\nHidden=true\n' "$app" > "$f"
+done
 # Pre-create the ICE authority file (and drop stale locks) so XFCE components can join the session
 export ICEAUTHORITY="$XDG_RUNTIME_DIR/ICEauthority"
 rm -f "$ICEAUTHORITY-c" "$ICEAUTHORITY-l" /tmp/.xfsm-ICE-*
 touch "$ICEAUTHORITY" && chmod 600 "$ICEAUTHORITY"
 
-if [ "$SUDOOS_LAN" = 1 ] && [ -f /root/.vnc/sudoos-passwd ]; then
-  SECURITY=(-SecurityTypes VncAuth -PasswordFile /root/.vnc/sudoos-passwd)
+VNC_PASSWD=/etc/sudoos/vnc-passwd
+if [ "$SUDOOS_LAN" = 1 ] && [ -f "$VNC_PASSWD" ]; then
+  SECURITY=(-SecurityTypes VncAuth -PasswordFile "$VNC_PASSWD")
   echo "Wi-Fi display on: VNC port $VNC_PORT (password protected)"
 else
   SECURITY=(-localhost -SecurityTypes None)
@@ -79,6 +96,11 @@ if [ "$SUDOOS_LAN" = 1 ] && [ "$SUDOOS_WEB" = 1 ] && command -v websockify >/dev
   echo "Browser access on port $WEB_PORT"
 fi
 
+# Sound (PulseAudio -> the SudoOS app -> phone speaker)
+export SUDOOS_SOUND_PORT="$SOUND_PORT"
+pkill -x pulseaudio 2>/dev/null
+sudoos-sound
+
 # One D-Bus session for XFCE, saved so `sudoos-desktop dpi` can reach xfconf later
 eval "$(dbus-launch --sh-syntax)"
 printf 'export DBUS_SESSION_BUS_ADDRESS=%q\nexport DBUS_SESSION_BUS_PID=%q\n' \
@@ -89,6 +111,11 @@ xfconf-query -c xfwm4 -p /general/use_compositing -s false >/dev/null 2>&1 || tr
 startxfce4 &
 ( sleep 4; set_dpi "$DPI" ) &
 
-wait $XVNC
+# Keep sound alive while the desktop runs: it may be installed later (Firefox setup) or be
+# stopped by Android's process limit
+while kill -0 "$XVNC" 2>/dev/null; do
+  sleep 10 & wait $!   # (wait: lets "stop" interrupt immediately)
+  sudoos-sound
+done
 stop_all
 rm -f "$PIDFILE"

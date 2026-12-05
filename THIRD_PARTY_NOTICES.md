@@ -46,6 +46,9 @@ https://github.com/termux/libandroid-shmem, or by asking SudoSys Private Limited
 | Ubuntu 24.04 LTS (Ubuntu Base) | cdimage.ubuntu.com | various; each package lists its own in `/usr/share/doc/*/copyright` |
 | Xfce desktop | Ubuntu archive | GPL-2.0 / LGPL and others |
 | TigerVNC (Xvnc) | Ubuntu archive | GPL-2.0 |
+| Mozilla Firefox (optional, web browser) | packages.mozilla.org | MPL-2.0; Firefox is a trademark of the Mozilla Foundation |
+| PulseAudio (sound, installed with the desktop/browser) | Ubuntu archive | LGPL-2.1 |
+| FFmpeg libavcodec (H.264/AAC for Firefox) | Ubuntu archive | LGPL-2.1+ / GPL-2.0+ |
 | noVNC (optional, browser access) | Ubuntu archive | MPL-2.0 |
 | websockify (optional, browser access) | Ubuntu archive | LGPL-3.0 |
 

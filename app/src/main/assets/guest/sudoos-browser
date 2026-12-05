@@ -1,0 +1,36 @@
+#!/bin/bash
+# XFCE's web browser in SudoOS: opens Firefox, setting it up the first time.
+# MOZ_SHM_NO_SEALS: under proot, Firefox's sealed shared memory fails its own safety check
+# ("Shared memory PlatformHandle is not safe to map") and every tab crashes.
+# MOZ_FAKE_NO_SANDBOX: Firefox's sandbox needs seccomp, which proot can't provide; this tells
+# Firefox so up front instead of letting it try. (Forcing it off with MOZ_DISABLE_*_SANDBOX
+# would only add a "security sandbox is disabled" banner: the protection is the same.)
+export MOZ_SHM_NO_SEALS=1 MOZ_FAKE_NO_SANDBOX=1
+
+SETUP_VERSION=2  # must match what sudoos-install-browser writes
+installed() { [ -x /usr/bin/firefox ] && [ "$(cat /etc/sudoos-browser-installed 2>/dev/null)" = "$SETUP_VERSION" ]; }
+
+# A Firefox killed with the desktop leaves its profile locked ("Firefox is already running").
+# If none is running now, those locks are stale.
+if ! pgrep -f /usr/lib/firefox/firefox >/dev/null; then
+  rm -f "$HOME"/.config/mozilla/firefox/*/lock "$HOME"/.config/mozilla/firefox/*/.parentlock \
+        "$HOME"/.mozilla/firefox/*/lock "$HOME"/.mozilla/firefox/*/.parentlock 2>/dev/null
+fi
+
+if ! installed; then
+  if [ -z "$DISPLAY" ]; then
+    echo "No web browser yet. Run: sudoos-install-browser" >&2
+    exit 1
+  fi
+  # First use (or an older setup without codecs/sound): install in a terminal so the progress
+  # and the sudo password prompt are visible. --disable-server makes this
+  # wait until the terminal closes; it closes by itself when the install succeeds.
+  xfce4-terminal --disable-server --title="Setting up Firefox" -x bash -c '
+    sudoos-install-browser && exit 0
+    echo; echo "Firefox could not be installed. Check your internet connection and try again."
+    read -rp "Press Enter to close." _' || true
+  installed || exit 1
+fi
+# Sound may have just been installed by the setup above, or stopped: make sure it runs
+[ -n "$DISPLAY" ] && sudoos-sound
+exec /usr/bin/firefox "$@"
