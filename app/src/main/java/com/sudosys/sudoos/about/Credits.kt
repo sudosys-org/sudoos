@@ -113,6 +113,33 @@ object Credits {
             url = "https://tigervnc.org",
         ),
         Credit(
+            name = "Mozilla Firefox",
+            usedFor = "The web browser, installed from Mozilla's package repository when you first open it.",
+            copyright = "Copyright © Mozilla Foundation and contributors. Firefox and the Firefox logo " +
+                "are trademarks of the Mozilla Foundation.",
+            license = "Mozilla Public License 2.0",
+            licenseFiles = listOf("MPL-2.0.txt"),
+            url = "https://www.mozilla.org/firefox/",
+        ),
+        Credit(
+            name = "PulseAudio",
+            usedFor = "Sound in the desktop: mixes the sound of Linux apps so SudoOS can play it on the phone. " +
+                "Installed from Ubuntu with the desktop and browser.",
+            copyright = "Copyright © Lennart Poettering, Pierre Ossman and the PulseAudio contributors.",
+            license = "GNU LGPL v2.1",
+            licenseFiles = listOf("LGPL-2.1.txt"),
+            url = "https://www.freedesktop.org/wiki/Software/PulseAudio/",
+        ),
+        Credit(
+            name = "FFmpeg (libavcodec)",
+            usedFor = "H.264 and AAC video/audio decoding for Firefox (live streams, news and social sites). " +
+                "Installed from Ubuntu with the browser.",
+            copyright = "Copyright © the FFmpeg developers.",
+            license = "GNU LGPL v2.1+ / GPL v2+ (Ubuntu build)",
+            licenseFiles = listOf("LGPL-2.1.txt", "GPL-2.0.txt"),
+            url = "https://ffmpeg.org/",
+        ),
+        Credit(
             name = "noVNC",
             usedFor = "Shows the desktop in a web browser for Wi-Fi display (optional), installed from the Ubuntu archive.",
             copyright = "Copyright © The noVNC authors.",

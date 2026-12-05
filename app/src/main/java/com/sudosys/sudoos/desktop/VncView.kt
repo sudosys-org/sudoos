@@ -1,7 +1,6 @@
 package com.sudosys.sudoos.desktop
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
@@ -37,7 +36,7 @@ class VncView(context: Context, private val input: RemoteInput) : View(context) 
     var onViewSizeChanged: (w: Int, h: Int) -> Unit = { _, _ -> }
     var onCaptureChanged: (Boolean) -> Unit = {}
 
-    private var bitmap: Bitmap? = null
+    private var bitmap: TiledFrame? = null
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val drawMatrix = Matrix()
     private val inverse = Matrix()
@@ -76,22 +75,22 @@ class VncView(context: Context, private val input: RemoteInput) : View(context) 
 
     val isImeMode get() = imeMode
 
-    private fun baseScale(bmp: Bitmap): Float =
+    private fun baseScale(bmp: TiledFrame): Float =
         if (imeMode) width.toFloat() / bmp.width
         else minOf(width.toFloat() / bmp.width, height.toFloat() / bmp.height)
 
     // ------------------------------------------------------------------ framebuffer
 
-    /** (Re)creates the bitmap from the client's current framebuffer. Safe from any thread. */
+    /** (Re)creates the picture from the client's current framebuffer. Safe from any thread. */
     fun onResize(w: Int, h: Int) {
         post {
             val c = client ?: return@post
             if (w <= 0 || h <= 0) return@post
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val frame = TiledFrame(w, h)
             synchronized(c.lock) {
-                if (c.width == w && c.height == h) bmp.setPixels(c.pixels, 0, w, 0, 0, w, h)
+                if (c.width == w && c.height == h) frame.update(c.pixels, 0, 0, w, h)
             }
-            bitmap = bmp
+            bitmap = frame
             resetZoom()
         }
     }
@@ -99,13 +98,13 @@ class VncView(context: Context, private val input: RemoteInput) : View(context) 
     /** Called from the network thread. */
     fun onUpdate(x: Int, y: Int, w: Int, h: Int) {
         val c = client ?: return
-        val bmp = bitmap ?: return
+        val frame = bitmap ?: return
         synchronized(c.lock) {
-            if (bmp.width != c.width || bmp.height != c.height) return
-            if (x + w > bmp.width || y + h > bmp.height || w <= 0 || h <= 0) return
-            bmp.setPixels(c.pixels, y * c.width + x, c.width, x, y, w, h)
+            if (frame.width != c.width || frame.height != c.height) return
+            if (x + w > frame.width || y + h > frame.height || w <= 0 || h <= 0) return
+            frame.update(c.pixels, x, y, w, h)
         }
-        postInvalidateOnAnimation()
+        // (redrawn once per whole update: see RfbClient.Listener.onUpdateDone)
     }
 
     fun resetZoom() {
@@ -116,10 +115,13 @@ class VncView(context: Context, private val input: RemoteInput) : View(context) 
     override fun onDraw(canvas: Canvas) {
         val bmp = bitmap ?: return
         updateMatrix(bmp)
-        canvas.drawBitmap(bmp, drawMatrix, paint)
+        // Smooth scaling only when the picture is actually scaled (1:1 stays sharp and is cheaper)
+        val s = baseScale(bmp) * zoom
+        paint.isFilterBitmap = abs(s - 1f) > 0.01f
+        bmp.draw(canvas, drawMatrix, paint)
     }
 
-    private fun updateMatrix(bmp: Bitmap) {
+    private fun updateMatrix(bmp: TiledFrame) {
         val s = baseScale(bmp) * zoom
         val dw = bmp.width * s
         val dh = bmp.height * s

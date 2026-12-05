@@ -16,6 +16,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.sudosys.sudoos.desktop.DesktopSettings
+import com.sudosys.sudoos.desktop.SoundBridge
 import com.sudosys.sudoos.desktop.VncDes
 import com.sudosys.sudoos.linux.LinuxEnv
 import com.termux.terminal.TerminalSession
@@ -45,6 +46,7 @@ class LinuxService : Service() {
     var uiClient: TerminalSessionClient? = null
 
     private var desktopProcess: Process? = null
+    private val sound = SoundBridge(DesktopSettings.SOUND_PORT)
     private val _desktopRunning = MutableStateFlow(false)
     val desktopRunning: StateFlow<Boolean> = _desktopRunning
 
@@ -146,13 +148,13 @@ class LinuxService : Service() {
         desktopGeometry = Triple(width, height, dpi)
         val opts = currentDesktopOptions()
         if (opts.lan && opts.password != null) {
-            val dir = File(env.rootfs, "root/.vnc").apply { mkdirs() }
-            File(dir, "sudoos-passwd").apply {
+            val dir = File(env.rootfs, "etc/sudoos").apply { mkdirs() }
+            File(dir, "vnc-passwd").apply {
                 writeBytes(VncDes.passwordFile(opts.password))
                 setReadable(false, false); setReadable(true, true)
             }
         }
-        val argv = env.prootCommand(
+        val argv = env.userCommand(
             listOf("/bin/bash", "/usr/local/bin/sudoos-desktop", "${width}x$height"),
             mapOf(
                 "SUDOOS_LAN" to if (opts.lan) "1" else "0",
@@ -160,17 +162,20 @@ class LinuxService : Service() {
                 "SUDOOS_DPI" to dpi.toString(),
                 "SUDOOS_VNC_PORT" to DesktopSettings.VNC_PORT.toString(),
                 "SUDOOS_WEB_PORT" to DesktopSettings.WEB_PORT.toString(),
+                "SUDOOS_SOUND_PORT" to DesktopSettings.SOUND_PORT.toString(),
             ),
         )
         val process = hostProcess(argv).redirectOutput(ProcessBuilder.Redirect.to(env.desktopLog)).start()
         desktopProcess = process
         desktopOptions = opts
         _desktopRunning.value = true
+        sound.start()
         updateNotification()
         Thread({
             process.waitFor()
             synchronized(this) {
                 if (desktopProcess === process) {
+                    sound.stop()
                     desktopProcess = null
                     desktopOptions = null
                     _desktopRunning.value = false
@@ -211,8 +216,9 @@ class LinuxService : Service() {
     }
 
     /** Runs a short shell command inside Ubuntu and waits up to [timeoutSec]. */
-    fun runGuest(command: String, timeoutSec: Long = 10): Boolean = runCatching {
-        hostProcess(env.prootCommand(listOf("/bin/bash", "-c", command)))
+    fun runGuest(command: String, timeoutSec: Long = 10, asUser: Boolean = false): Boolean = runCatching {
+        val argv = listOf("/bin/bash", "-c", command)
+        hostProcess(if (asUser) env.userCommand(argv) else env.prootCommand(argv))
             .redirectOutput(ProcessBuilder.Redirect.appendTo(env.desktopLog))
             .start()
             .waitFor(timeoutSec, TimeUnit.SECONDS)
@@ -220,7 +226,7 @@ class LinuxService : Service() {
 
     /** Sets the desktop's font/UI DPI (96 = 100%) without restarting it. */
     fun setDesktopDpi(dpi: Int) {
-        Thread({ runGuest("/usr/local/bin/sudoos-desktop dpi $dpi") }, "desktop-dpi").start()
+        Thread({ runGuest("/usr/local/bin/sudoos-desktop dpi $dpi", asUser = true) }, "desktop-dpi").start()
     }
 
     private fun hostProcess(argv: List<String>): ProcessBuilder {

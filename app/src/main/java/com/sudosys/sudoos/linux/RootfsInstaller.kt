@@ -256,8 +256,31 @@ class RootfsInstaller(private val context: Context) {
             fun asset(name: String) = assets.open("guest/$name").bufferedReader().use { it.readText() }
             write("usr/local/bin/sudoos-install-desktop", asset("sudoos-install-desktop"), 0x1ED)
             write("usr/local/bin/sudoos-desktop", asset("sudoos-desktop"), 0x1ED)
+            write("usr/local/bin/sudoos-sound", asset("sudoos-sound"), 0x1ED)
             write("usr/local/bin/sudoos-install-webaccess", asset("sudoos-install-webaccess"), 0x1ED)
+            write("usr/local/bin/sudoos-install-browser", asset("sudoos-install-browser"), 0x1ED)
+            write("usr/local/bin/sudoos-browser", asset("sudoos-browser"), 0x1ED)
+            // `firefox` from a shell or menu goes through the wrapper too (sandbox settings, first-run install)
+            write("usr/local/bin/firefox", asset("sudoos-browser"), 0x1ED)
             write("usr/local/bin/sudo", asset("sudo"), 0x1ED)
+            // Firefox defaults (fewer processes); read from here by Mozilla's Firefox package
+            write("usr/lib/firefox/defaults/pref/sudoos.js", asset("firefox-prefs.js"))
+
+            write("usr/local/bin/sudoos-create-user", asset("sudoos-create-user"), 0x1C0 /* 700 */)
+
+            // XFCE's "Web Browser" (dock globe, links in apps) opens Firefox via sudoos-browser,
+            // for every user: a system-wide helper plus the system default in /etc/xdg.
+            write(
+                "usr/share/xfce4/helpers/sudoos-browser.desktop",
+                "[Desktop Entry]\nNoDisplay=true\nVersion=1.0\nEncoding=UTF-8\nType=X-XFCE-Helper\n" +
+                    "X-XFCE-Category=WebBrowser\nName=Firefox\nIcon=firefox\n" +
+                    "X-XFCE-Commands=/usr/local/bin/sudoos-browser\n" +
+                    "X-XFCE-CommandsWithParameter=/usr/local/bin/sudoos-browser \"%s\"\n",
+            )
+            val sysHelpers = File(root, "etc/xdg/xfce4/helpers.rc")
+            val sysLines = if (sysHelpers.exists()) sysHelpers.readLines().filterNot { it.startsWith("WebBrowser=") }
+            else emptyList()
+            write("etc/xdg/xfce4/helpers.rc", (sysLines + "WebBrowser=sudoos-browser").joinToString("\n", postfix = "\n"))
             write("etc/profile.d/sudoos.sh", asset("profile.sh"))
 
             File(root, "tmp").apply { mkdirs(); runCatching { Os.chmod(path, 0x3FF) } }

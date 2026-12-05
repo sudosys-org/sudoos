@@ -15,20 +15,25 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
@@ -36,11 +41,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,16 +58,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.sudosys.sudoos.about.AboutActivity
@@ -145,7 +152,16 @@ private val sudoColors = darkColorScheme(
     background = Color(0xFF121214),
     surface = Color(0xFF1B1B1F),
     surfaceVariant = Color(0xFF26262B),
+    // Tab highlight and tonal buttons in a dark brand tint instead of Material's default purple
+    secondaryContainer = Color(0xFF4A2A12),
+    onSecondaryContainer = Color(0xFFFFB77A),
 )
+
+private enum class Tab(val label: String, val icon: ImageVector) {
+    Home("Home", Icons.Default.Home),
+    Display("Display", Icons.Default.DesktopWindows),
+    Settings("Settings", Icons.Default.Settings),
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -160,111 +176,59 @@ private fun HomeScreen(
 ) {
     val state by vm.state.collectAsState()
     var confirmReset by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    val installed = state as? UbuntuState.Installed
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("SudoOS", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Text(Ubuntu.NAME, style = MaterialTheme.typography.bodySmall)
+                    if (installed == null || tab == Tab.Home) {
+                        Column {
+                            Text("SudoOS", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(Ubuntu.NAME, style = MaterialTheme.typography.bodySmall)
+                        }
+                    } else {
+                        Text(tab.label, fontWeight = FontWeight.SemiBold)
                     }
                 },
                 actions = {
-                    IconButton(onClick = openAbout) {
-                        Icon(Icons.Outlined.Info, contentDescription = "About and open-source licenses")
+                    if (installed == null) {
+                        IconButton(onClick = openAbout) {
+                            Icon(Icons.Outlined.Info, contentDescription = "About and open-source licenses")
+                        }
                     }
                 },
             )
         },
-    ) { padding ->
-        Column(
-            Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            when (val s = state) {
-                UbuntuState.Checking -> LinearProgressIndicator(Modifier.fillMaxWidth())
-
-                UbuntuState.NotInstalled -> ActionCard(
-                    icon = Icons.Default.Download,
-                    title = "Install Ubuntu",
-                    body = "Downloads Ubuntu ${Ubuntu.VERSION} (about 30 MB) and sets it up on this " +
-                        "device. No root needed: it runs inside the app using proot.",
-                    action = "Install",
-                    onClick = vm::install,
-                )
-
-                is UbuntuState.Installing -> Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Setting up Ubuntu", style = MaterialTheme.typography.titleMedium)
-                        Text(s.label, style = MaterialTheme.typography.bodyMedium)
-                        if (s.fraction != null) {
-                            LinearProgressIndicator(progress = { s.fraction }, modifier = Modifier.fillMaxWidth())
-                        } else {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                        }
-                        Text(
-                            "Keep the app open until this finishes.",
-                            style = MaterialTheme.typography.bodySmall,
+        bottomBar = {
+            if (installed != null) {
+                NavigationBar {
+                    Tab.entries.forEach { t ->
+                        NavigationBarItem(
+                            selected = tab == t,
+                            onClick = { tab = t },
+                            icon = { Icon(t.icon, contentDescription = null) },
+                            label = { Text(t.label) },
                         )
                     }
-                }
-
-                is UbuntuState.Failed -> ActionCard(
-                    icon = Icons.Default.Download,
-                    title = "Installation failed",
-                    body = s.message,
-                    action = "Try again",
-                    onClick = vm::install,
-                )
-
-                is UbuntuState.Installed -> {
-                    ActionCard(
-                        icon = Icons.Default.Terminal,
-                        title = "Terminal",
-                        body = "A bash shell in Ubuntu. You are root here: use apt to install anything.",
-                        action = "Open terminal",
-                        onClick = openTerminal,
-                    )
-                    if (s.desktopInstalled) {
-                        ActionCard(
-                            icon = Icons.Default.Computer,
-                            title = "Desktop",
-                            body = "XFCE desktop. Tap to click, long-press or two-finger tap to right-click, " +
-                                "two-finger drag to scroll, pinch to zoom. A keyboard, mouse and " +
-                                "monitor work too.",
-                            action = "Start desktop",
-                            onClick = openDesktop,
-                        )
-                    } else {
-                        ActionCard(
-                            icon = Icons.Default.Computer,
-                            title = "Desktop",
-                            body = "Install the lightweight XFCE desktop (about 400 MB download). " +
-                                "This runs in a terminal so you can watch the progress.",
-                            action = "Set up desktop",
-                            onClick = installDesktop,
-                        )
-                    }
-                    if (s.desktopInstalled) DisplaySettingsCard(s.webAccessInstalled, installWebAccess)
-                    SettingsCard(onReset = { confirmReset = true })
                 }
             }
-            Text(
-                "Android 12+ may stop busy Linux sessions (\"phantom process killer\"). If that happens, " +
-                    "see the README to turn it off with adb.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-            )
-            TextButton(onClick = openAbout, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    "© ${Brand.COPYRIGHT_YEAR} ${Brand.COMPANY} · About & open-source licenses",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+        },
+    ) { padding ->
+        Box(Modifier.padding(padding)) {
+            when (val s = state) {
+                is UbuntuState.Installed -> when (tab) {
+                    Tab.Home -> HomeTab(s, vm, openTerminal, openDesktop, installDesktop)
+                    Tab.Display -> DisplayScreen(s.desktopInstalled, s.webAccessInstalled, installDesktop, installWebAccess)
+                    Tab.Settings -> SettingsScreen(
+                        userName = s.userName,
+                        onCreateAccount = { tab = Tab.Home },
+                        onReset = { confirmReset = true },
+                        openAbout = openAbout,
+                    )
+                }
+                else -> SetupScreen(s, vm)
             }
         }
     }
@@ -272,68 +236,163 @@ private fun HomeScreen(
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
+            icon = { Icon(Icons.Default.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
             title = { Text("Reset Ubuntu?") },
             text = { Text("This deletes Ubuntu and everything you installed or saved inside it. Files in /sdcard are kept.") },
             confirmButton = {
-                TextButton(onClick = { confirmReset = false; onStopLinux(); vm.uninstall {} }) { Text("Delete") }
+                TextButton(onClick = { confirmReset = false; tab = Tab.Home; onStopLinux(); vm.uninstall {} }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
             },
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
         )
     }
 }
 
+/** First run: install Ubuntu, show progress or the failure. */
 @Composable
-private fun ActionCard(icon: ImageVector, title: String, body: String, action: String, onClick: () -> Unit) {
-    Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.width(12.dp))
-                Text(title, style = MaterialTheme.typography.titleLarge)
+private fun SetupScreen(state: UbuntuState, vm: MainViewModel) {
+    ScreenColumn {
+        Column(
+            Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            IconBadge(Icons.Default.Terminal, size = 80.dp)
+            Text("Ubuntu in your pocket", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                "A full ${Ubuntu.NAME} with terminal and desktop. No root needed: it runs inside the app.",
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+            )
+        }
+        when (state) {
+            UbuntuState.Checking -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            UbuntuState.NotInstalled -> SettingsGroup {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Install Ubuntu", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Downloads Ubuntu ${Ubuntu.VERSION} (about 30 MB) and sets it up on this device.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Button(onClick = vm::install, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Download, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Install")
+                    }
+                }
             }
-            Text(body, style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(action) }
+            is UbuntuState.Installing -> SettingsGroup {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Setting up Ubuntu", style = MaterialTheme.typography.titleMedium)
+                    Text(state.label, style = MaterialTheme.typography.bodyMedium)
+                    if (state.fraction != null) {
+                        LinearProgressIndicator(progress = { state.fraction }, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    Text("Keep the app open until this finishes.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            is UbuntuState.Failed -> SettingsGroup {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Installation failed", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+                    Text(state.message, style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = vm::install, modifier = Modifier.fillMaxWidth()) { Text("Try again") }
+                }
+            }
+            is UbuntuState.Installed -> Unit
         }
     }
 }
 
 @Composable
-private fun SettingsCard(onReset: () -> Unit) {
-    val activity = LocalContext.current as MainActivity
-    // Re-read permission state every time the screen is resumed (user may return from Settings)
-    var tick by remember { mutableStateOf(0) }
-    LifecycleResumeEffect(Unit) {
-        tick++
-        onPauseOrDispose { }
-    }
-    val hasFiles = remember(tick) { activity.hasAllFilesAccess }
-    val noBatteryLimits = remember(tick) { activity.ignoresBatteryOptimizations }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Settings", style = MaterialTheme.typography.titleMedium)
-            if (BuildConfig.FULL_ACCESS) {
-                if (!hasFiles) {
-                    OutlinedButton(onClick = activity::requestAllFilesAccess, modifier = Modifier.fillMaxWidth()) {
-                        Text("Allow access to all files (/sdcard)")
-                    }
+private fun HomeTab(
+    s: UbuntuState.Installed,
+    vm: MainViewModel,
+    openTerminal: () -> Unit,
+    openDesktop: () -> Unit,
+    installDesktop: () -> Unit,
+) {
+    ScreenColumn {
+        // Status
+        SettingsGroup {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(Icons.Default.CheckCircle)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(Ubuntu.NAME, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (s.userName != null) "Ready · signed in as ${s.userName}" else "Ready · running as root",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                    )
                 }
-                if (!noBatteryLimits) {
-                    OutlinedButton(
-                        onClick = activity::requestIgnoreBatteryOptimizations,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Keep running in background") }
-                }
+            }
+        }
+
+        SectionHeader("Launch")
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LaunchTile(
+                Modifier.weight(1f).fillMaxHeight(),
+                Icons.Default.Terminal,
+                "Terminal",
+                if (s.userName != null) "Bash as ${s.userName}. Use sudo for admin tasks." else "Bash shell as root.",
+                "Open",
+                openTerminal,
+            )
+            if (s.desktopInstalled) {
+                LaunchTile(
+                    Modifier.weight(1f).fillMaxHeight(),
+                    Icons.Default.Computer,
+                    "Desktop",
+                    "XFCE desktop with Firefox, files and apps.",
+                    "Start",
+                    openDesktop,
+                )
             } else {
-                Text(
-                    "Inside Ubuntu, /sdcard is this app's folder in Android/data.",
-                    style = MaterialTheme.typography.bodySmall,
+                LaunchTile(
+                    Modifier.weight(1f).fillMaxHeight(),
+                    Icons.Default.Download,
+                    "Desktop",
+                    "Install XFCE (about 400 MB download).",
+                    "Set up",
+                    installDesktop,
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) { Text("Reset Ubuntu") }
+        }
+        if (s.userName == null) {
+            SectionHeader("Recommended")
+            AccountCard(vm)
+        }
+    }
+}
+
+@Composable
+private fun LaunchTile(
+    modifier: Modifier,
+    icon: ImageVector,
+    title: String,
+    body: String,
+    action: String,
+    onClick: () -> Unit,
+) {
+    Card(
+        onClick = onClick,
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(Modifier.padding(16.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconBadge(icon)
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                modifier = Modifier.weight(1f),
+            )
+            FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(action) }
         }
     }
 }

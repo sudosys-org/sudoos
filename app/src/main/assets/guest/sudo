@@ -1,5 +1,7 @@
 #!/bin/sh
-# You are already root inside SudoOS; this shim lets tutorials that use sudo work.
-while [ $# -gt 0 ]; do case "$1" in -E|-H|-i|-s|-n|-S|--preserve-env*) shift;; -u) shift 2;; --) shift; break;; -*) shift;; *) break;; esac; done
+# SudoOS: a normal user gets the real sudo (password-checked). Root runs the command directly,
+# so tutorials that use sudo work in root shells too.
+if [ "$(id -u)" != 0 ] && [ -x /usr/bin/sudo ]; then exec /usr/bin/sudo "$@"; fi
+while [ $# -gt 0 ]; do case "$1" in -E|-H|-i|-s|-n|-S|-k|--preserve-env*) shift;; -u) shift 2;; --) shift; break;; -*) shift;; *) break;; esac; done
 [ $# -eq 0 ] && exec /bin/bash -l
 exec "$@"

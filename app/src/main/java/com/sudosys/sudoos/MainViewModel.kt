@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sudosys.sudoos.linux.LinuxEnv
 import com.sudosys.sudoos.linux.RootfsInstaller
+import com.sudosys.sudoos.linux.UserAccount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,7 +17,12 @@ sealed interface UbuntuState {
     data object Checking : UbuntuState
     data object NotInstalled : UbuntuState
     data class Installing(val label: String, val fraction: Float?) : UbuntuState
-    data class Installed(val desktopInstalled: Boolean, val webAccessInstalled: Boolean = false) : UbuntuState
+    data class Installed(
+        val desktopInstalled: Boolean,
+        val webAccessInstalled: Boolean = false,
+        /** Linux user made with "Create your account"; null = still using root. */
+        val userName: String? = null,
+    ) : UbuntuState
     data class Failed(val message: String) : UbuntuState
 }
 
@@ -35,7 +41,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (env.isInstalled) {
                     // Refresh helper scripts / config in case the app was updated
                     runCatching { RootfsInstaller.configure(getApplication(), env) }
-                    UbuntuState.Installed(env.isDesktopInstalled, env.isWebAccessInstalled)
+                    UbuntuState.Installed(env.isDesktopInstalled, env.isWebAccessInstalled, env.userName)
                 } else {
                     UbuntuState.NotInstalled
                 }
@@ -58,7 +64,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         RootfsInstaller.Progress.Configuring -> UbuntuState.Installing("Configuring…", null)
                     }
                 }
-                _state.value = UbuntuState.Installed(env.isDesktopInstalled, env.isWebAccessInstalled)
+                _state.value = UbuntuState.Installed(env.isDesktopInstalled, env.isWebAccessInstalled, env.userName)
             } catch (e: Exception) {
                 _state.value = UbuntuState.Failed(e.message ?: e.javaClass.simpleName)
             }
@@ -76,4 +82,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun mb(bytes: Long) = "%.1f MB".format(bytes / 1_048_576.0)
+
+    /** Creates the Linux user account; [onDone] gets null on success or an error message. */
+    fun createUser(name: String, password: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val error = withContext(Dispatchers.IO) {
+                runCatching { UserAccount.create(env, name, password) }.getOrElse { it.message ?: "Failed." }
+            }
+            onDone(error)
+            if (error == null) refresh()
+        }
+    }
 }

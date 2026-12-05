@@ -15,6 +15,26 @@ class DesktopSettings(context: Context) {
         get() = prefs.getFloat("scale", 0f)
         set(v) = prefs.edit().putFloat("scale", v).apply()
 
+    /** Most desktop updates per second: 30 is lighter for slower phones, 60 is smoother. */
+    var maxFps: Int
+        get() = prefs.getInt("max_fps", defaultFps)
+        set(v) = prefs.edit().putInt("max_fps", v).apply()
+
+    /**
+     * Width of the desktop on the phone's own screen (landscape, long side). Fewer pixels means
+     * less for Firefox, Xvnc and the app to draw (and bigger text); Android scales the picture up.
+     */
+    var phoneWidth: Int
+        get() = prefs.getInt("phone_width", 1600)
+        set(v) = prefs.edit().putInt("phone_width", v).apply()
+
+    // Phones with 8 GB of RAM or more are fast enough for 60 by default
+    private val defaultFps = run {
+        val mi = android.app.ActivityManager.MemoryInfo()
+        context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(mi)
+        if (mi.totalMem >= 7L * 1024 * 1024 * 1024) 60 else 30
+    }
+
     /** Show the desktop on an external monitor (phone becomes a touchpad) when one is connected. */
     var monitorMode: Boolean
         get() = prefs.getBoolean("monitor_mode", true)
@@ -55,6 +75,8 @@ class DesktopSettings(context: Context) {
     companion object {
         const val VNC_PORT = 5901
         const val WEB_PORT = 6080
+        /** Local-only PCM stream from PulseAudio (see SoundBridge). */
+        const val SOUND_PORT = 4714
 
         /** Scale chosen automatically for an external display of [widthPx] pixels. */
         fun autoMonitorScale(widthPx: Int, heightPx: Int): Float {

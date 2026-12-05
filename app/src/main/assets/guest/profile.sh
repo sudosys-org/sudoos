@@ -1,7 +1,7 @@
 # SudoOS environment
 export LANG=${LANG:-C.UTF-8}
 export TMPDIR=/tmp
-export MOZ_FAKE_NO_SANDBOX=1
+export MOZ_FAKE_NO_SANDBOX=1 MOZ_SHM_NO_SEALS=1  # Firefox/Thunderbird tabs crash under proot without these
 case $- in *i*)
   if [ -z "$SUDOOS_GREETED" ]; then
     export SUDOOS_GREETED=1
