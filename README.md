@@ -22,7 +22,7 @@ Android app (Kotlin, Compose)
  libproot.so  (in the APK's native lib dir, the only place an API 29+ app may exec from)
         │  --root-id --link2symlink --sysvipc, binds /dev /proc /sys /sdcard, fake /proc files
         ▼
- Ubuntu 24.04 rootfs in /data/data/com.sudosys.sudoos/files/ubuntu
+ Ubuntu 24.04 rootfs in /data/data/org.sudosys.sudoos/files/ubuntu
    /usr/local/bin/sudoos-install-desktop   apt install xfce4 + tigervnc (about 400 MB)
    /usr/local/bin/sudoos-desktop           Xvnc :1 on 127.0.0.1:5901 + startxfce4
 ```
@@ -32,7 +32,7 @@ checks it against a hard-coded SHA-256, and unpacks it.
 
 ## Build
 
-Requirements: Android SDK (platform 35) and JDK 17.
+Requirements: Android SDK (platform 36) and JDK 17.
 
 ```bash
 ./scripts/fetch-proot.sh          # only needed if app/src/main/jniLibs is missing
@@ -72,10 +72,56 @@ Expect to explain in the listing and review notes that the user installs a Linux
 on purpose. The foreground service uses the `specialUse` type, so you must also justify that in the
 Play Console.
 
+## Releasing an update
+
+Users keep their Ubuntu (files, apps, account) when they update: Android keeps an app's data
+when a newer version signed with the **same key** is installed. Ubuntu-side fixes (scripts in
+`assets/guest/`, Firefox settings) are re-applied every time the app starts, so they reach users
+with the app update.
+
+1. Raise `versionCode` (and `versionName`) in `app/build.gradle.kts`.
+2. **Google Play:** `./gradlew bundlePlayRelease`, then upload `app-play-release.aab` in Play
+   Console. Users get the update from Play; when SudoOS is open, a card on Home offers to
+   download it in the background, then "Restart and update" (Play's in-app updates).
+3. **Website APK:** `./gradlew assembleFullRelease`, copy
+   `app/build/outputs/apk/full/release/app-full-release.apk` to the website as
+   `public/sudoos/sudoos.apk`, and raise `versionCode`/`versionName`/`notes` in
+   `public/sudoos/version.json` (sudosys-ui repo). Deploy. The app reads
+   `https://sudosys.org/sudoos/version.json` once per launch and shows an "Update available" card
+   that opens the download. It only follows links on `https://sudosys.org/`.
+
+**When users lose data:** uninstalling (Android 10+ asks "Keep app data?" because the app sets
+`hasFragileUserData`), switching between the Play and website versions (different signing keys,
+so an uninstall is needed), Settings → Reset Ubuntu, or "Clear storage" in Android settings.
+Never sign a release with a different key than the one already published.
+In all those cases (and for a lost or broken phone) users can bring their Ubuntu back from a
+backup; see **Backup and restore** below.
+
+## Backup and restore
+
+**Settings → Back up Ubuntu** saves a `.tar.gz` to a place the user picks with Android's file
+picker (Downloads, a USB drive, Google Drive…):
+
+- **Everything:** the whole Ubuntu (programs, settings, users and files), except `/proc`, `/sys`,
+  `/dev`, the contents of `/tmp`, `/var/tmp` and `/run`, and apt's download cache.
+- **Home folders only:** `/home` and `/root`.
+
+The terminal and desktop are stopped first so files don't change halfway. The archive starts
+with `sudoos-backup.json` (kind, CPU architecture, user, size, date), followed by the files
+under `rootfs/`. Symlinks that proot's hard-link emulation points at the phone's own path to
+Ubuntu are stored relative to Ubuntu, so they work again after a restore elsewhere.
+
+**Restore** is in Settings, and on the first screen ("Restore from a backup") for a new phone or
+after a reinstall. It checks the file, the CPU architecture (an arm64 backup can't go on an
+x86_64 emulator) and free storage. A full restore unpacks into `files/ubuntu-restore` and only
+then swaps it in for the current Ubuntu, so a failed or cancelled restore leaves the current one
+untouched; if the app is killed during the swap, the next start puts things back. A home restore
+writes into the existing Ubuntu, replacing files with the same name.
+
 ## Using it
 
 The app has three tabs: **Home** (start the terminal and desktop), **Display** (monitor, TV
-mirroring, scaling, Wi-Fi display) and **Settings** (account, permissions, reset, about).
+mirroring, scaling, Wi-Fi display) and **Settings** (account, permissions, backup and restore, reset, about).
 
 - **Your account:** on Home, **Create your account** makes a normal Linux user in the `sudo` group.
   The terminal and desktop then run as that user, and admin commands use `sudo` with your password.
