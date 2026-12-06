@@ -10,6 +10,8 @@
 
     <application
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="false"
+        android:hasFragileUserData="true"
         android:extractNativeLibs="true"
         android:largeHeap="true"
         android:resizeableActivity="true"
@@ -32,7 +34,7 @@
             android:name=".terminal.TerminalActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
             android:launchMode="singleTask"
-            android:taskAffinity="com.sudosys.sudoos.terminal"
+            android:taskAffinity="org.sudosys.sudoos.terminal"
             android:label="Terminal"
             android:windowSoftInputMode="adjustResize|stateAlwaysVisible" />
 
@@ -40,7 +42,7 @@
             android:name=".desktop.DesktopActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
             android:launchMode="singleTask"
-            android:taskAffinity="com.sudosys.sudoos.desktop"
+            android:taskAffinity="org.sudosys.sudoos.desktop"
             android:label="Desktop"
             android:theme="@style/Theme.SudoOS.Fullscreen"
             android:windowSoftInputMode="adjustResize|stateHidden" />

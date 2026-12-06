@@ -18,6 +18,7 @@ them in **SudoOS → About**.
 | [Android Jetpack](https://developer.android.com/jetpack) (AndroidX, Compose, Material 3, Material Icons) | app UI | © The Android Open Source Project / Google LLC | Apache-2.0 |
 | [Kotlin](https://kotlinlang.org), kotlinx.coroutines, JetBrains Annotations | language and runtime | © JetBrains s.r.o. and contributors | Apache-2.0 |
 | [Guava ListenableFuture](https://github.com/google/guava) | AndroidX dependency | © Google LLC | Apache-2.0 |
+| [Google Play In-App Updates](https://developer.android.com/guide/playcore/in-app-updates) (`com.google.android.play:app-update`, Play build only) | update prompts from Google Play | © Google LLC | [Play Core SDK Terms of Service](https://developer.android.com/guide/playcore#license) (not open source) |
 
 ### Apache NOTICE files
 

@@ -7,15 +7,15 @@ plugins {
 }
 
 android {
-    namespace = "com.sudosys.sudoos"
-    compileSdk = 35
+    namespace = "org.sudosys.sudoos"
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.sudosys.sudoos"
+        applicationId = "org.sudosys.sudoos"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        targetSdk = 36
+        versionCode = 2
+        versionName = "0.1.1"
 
         ndk {
             // proot binaries are shipped for these ABIs (see scripts/fetch-proot.sh)
@@ -76,6 +76,15 @@ android {
     }
 }
 
+// Google Play requires 16 KB page-aligned native code. proot's 32-bit loader
+// (for 32-bit guest programs) is 4 KB-aligned, so the Play build ships without
+// it; the full (sideload) build keeps it.
+androidComponents {
+    onVariants(selector().withFlavor("channel" to "play")) { variant ->
+        variant.packaging.jniLibs.excludes.add("**/libproot-loader32.so")
+    }
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.09.00")
     implementation(composeBom)
@@ -97,4 +106,8 @@ dependencies {
 
     // tar extraction of the Ubuntu rootfs
     implementation("org.apache.commons:commons-compress:1.27.1")
+    // Google Play in-app updates (Play build only; the sideload build checks sudosys.org)
+    "playImplementation"("com.google.android.play:app-update:2.1.0")
+    // app-update pulls in an old androidx.fragment; the activity-result API needs 1.3+
+    "playImplementation"("androidx.fragment:fragment:1.8.5")
 }
