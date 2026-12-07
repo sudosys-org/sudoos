@@ -1,6 +1,9 @@
 # SudoOS
 
-By **SudoSys Private Limited** · brand colour `#E96E00`
+[![Build](https://github.com/sudosys-org/sudoos/actions/workflows/build.yml/badge.svg)](https://github.com/sudosys-org/sudoos/actions/workflows/build.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
+By **SudoSys Private Limited** · brand colour `#E96E00` · open source under the [Apache License 2.0](LICENSE)
 
 An Android app that runs **Ubuntu 24.04 LTS** with a terminal and a lightweight **XFCE desktop**.
 It doesn't need root.
@@ -235,9 +238,16 @@ desktop smooth:
              /system/bin/device_config put activity_manager max_phantom_processes 2147483647"
   ```
 
-## Licenses and acknowledgements
+## Contributing
 
-SudoOS is © 2026 SudoSys Private Limited. It builds on open-source software. See
+Contributions are welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started, and please follow our
+[Code of Conduct](CODE_OF_CONDUCT.md). To report a security problem, see [SECURITY.md](SECURITY.md).
+
+## License
+
+SudoOS is © 2026 SudoSys Private Limited and is licensed under the [Apache License 2.0](LICENSE).
+
+It builds on open-source software that keeps its own licenses. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for every component, its copyright and license,
 and the GPL source offer. The same credits and full license texts are in the app under **About**
 (the ⓘ icon on the home screen).

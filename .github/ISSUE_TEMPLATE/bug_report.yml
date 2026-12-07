@@ -1,0 +1,38 @@
+name: Bug report
+description: Something isn't working in SudoOS
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open SudoOS
+        2. Tap ...
+        3. See ...
+  - type: input
+    id: device
+    attributes:
+      label: Phone model and Android version
+      placeholder: e.g. Pixel 7, Android 15
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SudoOS version and build
+      description: Settings → About. Say whether it's the Play Store or website (APK) version.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Terminal output, screenshots or `adb logcat` lines if you have them.
