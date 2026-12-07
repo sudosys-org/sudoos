@@ -3,123 +3,13 @@
 [![Build](https://github.com/sudosys-org/sudoos/actions/workflows/build.yml/badge.svg)](https://github.com/sudosys-org/sudoos/actions/workflows/build.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-By **SudoSys Private Limited** · brand colour `#E96E00` · open source under the [Apache License 2.0](LICENSE)
-
 An Android app that runs **Ubuntu 24.04 LTS** with a terminal and a lightweight **XFCE desktop**.
-It doesn't need root.
+It doesn't need root. Made by [SudoSys](https://sudosys.org) and open source under the
+[Apache License 2.0](LICENSE).
 
 Ubuntu runs in user space through [proot](https://github.com/termux/proot) on Android's own kernel,
 so programs run at native CPU speed. The desktop runs on TigerVNC (`Xvnc`) inside Ubuntu, and the
 app shows it with a built-in VNC viewer that only connects over loopback.
-
-## How it works
-
-```
-Android app (Kotlin, Compose)
- ├─ MainActivity           install / open terminal / set up + start desktop / reset
- ├─ TerminalActivity       termux terminal-view (Apache-2.0), session tabs, extra-keys row
- ├─ DesktopActivity        built-in RFB client (RfbClient) + touch-to-mouse VncView
- └─ LinuxService           foreground service owning all sessions and the desktop process
-        │
-        ▼
- libproot.so  (in the APK's native lib dir, the only place an API 29+ app may exec from)
-        │  --root-id --link2symlink --sysvipc, binds /dev /proc /sys /sdcard, fake /proc files
-        ▼
- Ubuntu 24.04 rootfs in /data/data/org.sudosys.sudoos/files/ubuntu
-   /usr/local/bin/sudoos-install-desktop   apt install xfce4 + tigervnc (about 400 MB)
-   /usr/local/bin/sudoos-desktop           Xvnc :1 on 127.0.0.1:5901 + startxfce4
-```
-
-On first run the app downloads Ubuntu Base 24.04.5 (about 30 MB) from `cdimage.ubuntu.com`,
-checks it against a hard-coded SHA-256, and unpacks it.
-
-## Build
-
-Requirements: Android SDK (platform 36) and JDK 17.
-
-```bash
-./scripts/fetch-proot.sh          # only needed if app/src/main/jniLibs is missing
-./gradlew assembleFullDebug       # sideload build  -> app/build/outputs/apk/full/debug/
-./gradlew assemblePlayDebug       # Play build      -> app/build/outputs/apk/play/debug/
-./gradlew bundlePlayRelease       # AAB for the Play Console (needs keystore.properties)
-./gradlew assembleFullRelease     # signed release APK for direct distribution
-```
-
-`scripts/fetch-proot.sh` downloads Termux's prebuilt `proot`, `libtalloc` and
-`libandroid-shmem` for arm64-v8a and x86_64. It checks them against the Termux repo's SHA-256s,
-then renames and patches them into `lib*.so` files.
-
-For release signing, create a `keystore.properties` file in the repo root (git-ignored):
-
-```properties
-storeFile=/absolute/path/release.jks
-storePassword=...
-keyAlias=...
-keyPassword=...
-```
-
-## Distribution channels
-
-| | `full` (APK, sideload) | `play` (Google Play) |
-|---|---|---|
-| `/sdcard` inside Ubuntu | all of shared storage (with "All files access") | the app's own `Android/data/...` folder |
-| Battery-optimisation exemption prompt | yes | no |
-| Everything else | same | same |
-
-The `full` build has more capabilities. Use it for direct APK downloads (website, GitHub releases,
-F-Droid-style repos).
-
-**Play Store review risk:** Google Play's policy limits apps that download executable code.
-Apps like this one (UserLAnd, Andronix) are on Play, but review can still flag the Ubuntu download.
-Expect to explain in the listing and review notes that the user installs a Linux distribution
-on purpose. The foreground service uses the `specialUse` type, so you must also justify that in the
-Play Console.
-
-## Releasing an update
-
-Users keep their Ubuntu (files, apps, account) when they update: Android keeps an app's data
-when a newer version signed with the **same key** is installed. Ubuntu-side fixes (scripts in
-`assets/guest/`, Firefox settings) are re-applied every time the app starts, so they reach users
-with the app update.
-
-1. Raise `versionCode` (and `versionName`) in `app/build.gradle.kts`.
-2. **Google Play:** `./gradlew bundlePlayRelease`, then upload `app-play-release.aab` in Play
-   Console. Users get the update from Play; when SudoOS is open, a card on Home offers to
-   download it in the background, then "Restart and update" (Play's in-app updates).
-3. **Website APK:** `./gradlew assembleFullRelease`, copy
-   `app/build/outputs/apk/full/release/app-full-release.apk` to the website as
-   `public/sudoos/sudoos.apk`, and raise `versionCode`/`versionName`/`notes` in
-   `public/sudoos/version.json` (sudosys-ui repo). Deploy. The app reads
-   `https://sudosys.org/sudoos/version.json` once per launch and shows an "Update available" card
-   that opens the download. It only follows links on `https://sudosys.org/`.
-
-**When users lose data:** uninstalling (Android 10+ asks "Keep app data?" because the app sets
-`hasFragileUserData`), switching between the Play and website versions (different signing keys,
-so an uninstall is needed), Settings → Reset Ubuntu, or "Clear storage" in Android settings.
-Never sign a release with a different key than the one already published.
-In all those cases (and for a lost or broken phone) users can bring their Ubuntu back from a
-backup; see **Backup and restore** below.
-
-## Backup and restore
-
-**Settings → Back up Ubuntu** saves a `.tar.gz` to a place the user picks with Android's file
-picker (Downloads, a USB drive, Google Drive…):
-
-- **Everything:** the whole Ubuntu (programs, settings, users and files), except `/proc`, `/sys`,
-  `/dev`, the contents of `/tmp`, `/var/tmp` and `/run`, and apt's download cache.
-- **Home folders only:** `/home` and `/root`.
-
-The terminal and desktop are stopped first so files don't change halfway. The archive starts
-with `sudoos-backup.json` (kind, CPU architecture, user, size, date), followed by the files
-under `rootfs/`. Symlinks that proot's hard-link emulation points at the phone's own path to
-Ubuntu are stored relative to Ubuntu, so they work again after a restore elsewhere.
-
-**Restore** is in Settings, and on the first screen ("Restore from a backup") for a new phone or
-after a reinstall. It checks the file, the CPU architecture (an arm64 backup can't go on an
-x86_64 emulator) and free storage. A full restore unpacks into `files/ubuntu-restore` and only
-then swaps it in for the current Ubuntu, so a failed or cancelled restore leaves the current one
-untouched; if the app is killed during the swap, the next start puts things back. A home restore
-writes into the existing Ubuntu, replacing files with the same name.
 
 ## Using it
 
@@ -176,7 +66,7 @@ mirroring, scaling, Wi-Fi display) and **Settings** (account, permissions, backu
   Choose **Desktop scale** (Auto, 100% to 200%) on the home screen. Auto picks 125% for 1440p and
   150% for 4K.
 - **TV mirroring (16:9):** phones without video output (like the Galaxy A14) can still mirror
-  their screen to a TV with Smart View, a Miracast dongle (₹800–1,500) or a USB "mirror" cable. Turn
+  their screen to a TV with Smart View, a Miracast dongle or a USB "mirror" cable. Turn
   on **TV mirroring (16:9)** on the home screen, or tap **TV 16:9** on the desktop toolbar. The
   desktop then stays at 1920×1080 and is letterboxed on the phone, so the TV shows a full desktop.
   On Samsung, also set Smart View → *Phone aspect ratio* → *Full screen on connected device*. If
@@ -213,8 +103,36 @@ desktop smooth:
   leaves more CPU for your apps. *Desktop size* "Faster · 1280" draws about a third fewer pixels.
 - YouTube: pick 480p or 720p in the player's settings. SudoOS turns off AV1, the codec that is
   hardest to decode, so YouTube sends VP9 or H.264 instead.
-- Turn off the Android 12+ process limit (see the next section), or Android may close the desktop
+- Turn off the Android 12+ process limit (see **Known limitations** below), or Android may close the desktop
   when memory is low.
+
+## Backup and restore
+
+**Settings → Back up Ubuntu** saves a `.tar.gz` to a place the user picks with Android's file
+picker (Downloads, a USB drive, Google Drive…):
+
+- **Everything:** the whole Ubuntu (programs, settings, users and files), except `/proc`, `/sys`,
+  `/dev`, the contents of `/tmp`, `/var/tmp` and `/run`, and apt's download cache.
+- **Home folders only:** `/home` and `/root`.
+
+The terminal and desktop are stopped first so files don't change halfway. The archive starts
+with `sudoos-backup.json` (kind, CPU architecture, user, size, date), followed by the files
+under `rootfs/`. Symlinks that proot's hard-link emulation points at the phone's own path to
+Ubuntu are stored relative to Ubuntu, so they work again after a restore elsewhere.
+
+**Restore** is in Settings, and on the first screen ("Restore from a backup") for a new phone or
+after a reinstall. It checks the file, the CPU architecture (an arm64 backup can't go on an
+x86_64 emulator) and free storage. A full restore unpacks into `files/ubuntu-restore` and only
+then swaps it in for the current Ubuntu, so a failed or cancelled restore leaves the current one
+untouched; if the app is killed during the swap, the next start puts things back. A home restore
+writes into the existing Ubuntu, replacing files with the same name.
+
+## Updates and your data
+
+Updating the app keeps your Ubuntu (files, apps and account). Uninstalling, **Settings → Reset
+Ubuntu**, "Clear storage" in Android settings, or switching between the Play and sideload versions
+(they are signed with different keys, so you have to uninstall first) removes it. Make a backup
+first; see **Backup and restore** above.
 
 ## Known limitations (proot)
 
@@ -238,6 +156,54 @@ desktop smooth:
              /system/bin/device_config put activity_manager max_phantom_processes 2147483647"
   ```
 
+## How it works
+
+```
+Android app (Kotlin, Compose)
+ ├─ MainActivity           install / open terminal / set up + start desktop / reset
+ ├─ TerminalActivity       termux terminal-view (Apache-2.0), session tabs, extra-keys row
+ ├─ DesktopActivity        built-in RFB client (RfbClient) + touch-to-mouse VncView
+ └─ LinuxService           foreground service owning all sessions and the desktop process
+        │
+        ▼
+ libproot.so  (in the APK's native lib dir, the only place an API 29+ app may exec from)
+        │  --root-id --link2symlink --sysvipc, binds /dev /proc /sys /sdcard, fake /proc files
+        ▼
+ Ubuntu 24.04 rootfs in /data/data/org.sudosys.sudoos/files/ubuntu
+   /usr/local/bin/sudoos-install-desktop   apt install xfce4 + tigervnc (about 400 MB)
+   /usr/local/bin/sudoos-desktop           Xvnc :1 on 127.0.0.1:5901 + startxfce4
+```
+
+On first run the app downloads Ubuntu Base 24.04.5 (about 30 MB) from `cdimage.ubuntu.com`,
+checks it against a hard-coded SHA-256, and unpacks it.
+
+## Build
+
+Requirements: Android SDK (platform 36) and JDK 17.
+
+```bash
+./scripts/fetch-proot.sh          # only needed if app/src/main/jniLibs is missing
+./gradlew assembleFullDebug       # sideload build  -> app/build/outputs/apk/full/debug/
+./gradlew assemblePlayDebug       # Play build      -> app/build/outputs/apk/play/debug/
+./gradlew bundlePlayRelease       # AAB for the Play Console (needs keystore.properties)
+./gradlew assembleFullRelease     # signed release APK for direct distribution
+```
+
+`scripts/fetch-proot.sh` downloads Termux's prebuilt `proot`, `libtalloc` and
+`libandroid-shmem` for arm64-v8a and x86_64. It checks them against the Termux repo's SHA-256s,
+then renames and patches them into `lib*.so` files.
+
+Release builds need a signing key; see [docs/RELEASING.md](docs/RELEASING.md).
+
+## Build flavours
+
+| | `full` (sideload APK) | `play` (Google Play) |
+|---|---|---|
+| `/sdcard` inside Ubuntu | all of shared storage (with "All files access") | the app's own `Android/data/...` folder |
+| Battery-optimisation exemption prompt | yes | no |
+| Wi-Fi display | yes | no |
+| Everything else | same | same |
+
 ## Contributing
 
 Contributions are welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started, and please follow our
@@ -251,5 +217,3 @@ It builds on open-source software that keeps its own licenses. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for every component, its copyright and license,
 and the GPL source offer. The same credits and full license texts are in the app under **About**
 (the ⓘ icon on the home screen).
-
-When you add a dependency, also add it to `about/Credits.kt` and `THIRD_PARTY_NOTICES.md`.
