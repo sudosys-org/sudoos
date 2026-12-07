@@ -80,8 +80,9 @@ private fun AboutScreen(onBack: () -> Unit) {
             Text("SudoOS", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary)
             Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
-            Text("© ${Brand.COPYRIGHT_YEAR} ${Brand.COMPANY}. All rights reserved.",
-                style = MaterialTheme.typography.bodyMedium)
+            Text("© ${Brand.COPYRIGHT_YEAR} ${Brand.COMPANY}", style = MaterialTheme.typography.bodyMedium)
+
+            SourceCard(onLicense = { showing = SUDOOS_CREDIT to "Apache-2.0.txt" })
 
             SectionTitle("Open-source acknowledgements")
             Text(
@@ -116,6 +117,42 @@ private fun AboutScreen(onBack: () -> Unit) {
     }
 
     showing?.let { (credit, file) -> LicenseDialog(credit, file) { showing = null } }
+}
+
+private val SUDOOS_CREDIT = Credit(
+    name = "SudoOS",
+    usedFor = "This app",
+    copyright = "© ${Brand.COPYRIGHT_YEAR} ${Brand.COMPANY}",
+    license = "Apache License 2.0",
+    url = Brand.SOURCE_URL,
+    licenseFiles = listOf("Apache-2.0.txt"),
+)
+
+/** SudoOS is open source: link to its repository and license. */
+@Composable
+private fun SourceCard(onLicense: () -> Unit) {
+    val context = LocalContext.current
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Open source", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                "SudoOS is open source under the Apache License 2.0. Read the code, report a bug " +
+                    "or contribute on GitHub.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text("github.com/sudosys-org/sudoos", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary)
+            Row {
+                TextButton(onClick = {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Brand.SOURCE_URL)))
+                }) { Text("Source code") }
+                TextButton(onClick = onLicense) { Text("View license") }
+            }
+        }
+    }
 }
 
 @Composable

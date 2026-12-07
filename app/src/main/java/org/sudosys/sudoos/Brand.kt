@@ -6,4 +6,5 @@ object Brand {
     const val ORANGE = 0xFFE96E00.toInt()
     const val COMPANY = "SudoSys Private Limited"
     const val COPYRIGHT_YEAR = "2026"
+    const val SOURCE_URL = "https://github.com/sudosys-org/sudoos"
 }
