@@ -109,5 +109,5 @@ dependencies {
     // Google Play in-app updates (Play build only; the sideload build checks sudosys.org)
     "playImplementation"("com.google.android.play:app-update:2.1.0")
     // app-update pulls in an old androidx.fragment; the activity-result API needs 1.3+
-    "playImplementation"("androidx.fragment:fragment:1.8.5")
+    "playImplementation"("androidx.fragment:fragment:1.9.1")
 }
