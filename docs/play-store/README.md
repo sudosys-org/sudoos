@@ -96,6 +96,11 @@ Canonical Ltd. Firefox is a trademark of the Mozilla Foundation.
 **App category:** Tools. **Tags:** Developer tools, Terminal, Productivity.
 **Contact details:** your support email (required), website (optional).
 
+**Release notes for version 0.1.2:**
+```
+SudoOS is now open source under the Apache License 2.0. About now links to the source code on GitHub.
+```
+
 **Release notes for version 0.1.0:**
 ```
 First release: Ubuntu 24.04 with terminal, XFCE desktop, Firefox, sound, external monitor and
