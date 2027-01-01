@@ -94,20 +94,20 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     // Terminal emulator + view (Apache-2.0), includes the PTY JNI (libtermux.so)
     implementation("com.github.termux.termux-app:terminal-view:v0.118.1")
 
     // tar extraction of the Ubuntu rootfs
-    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.apache.commons:commons-compress:1.28.0")
     // Google Play in-app updates (Play build only; the sideload build checks sudosys.org)
     "playImplementation"("com.google.android.play:app-update:2.1.0")
     // app-update pulls in an old androidx.fragment; the activity-result API needs 1.3+
-    "playImplementation"("androidx.fragment:fragment:1.8.5")
+    "playImplementation"("androidx.fragment:fragment:1.9.2")
 }
